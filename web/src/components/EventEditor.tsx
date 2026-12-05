@@ -122,7 +122,7 @@ export function EventEditor({ event, initialStart, onClose }: { event?: CalEvent
       </Field>
       <Field label="Who’s involved"><MemberPicker members={members} value={memberIds} onChange={setMemberIds} /></Field>
       {canRecur && <Field label="Repeat"><RecurrencePicker value={recurrence} onChange={setRecurrence} withEnd /></Field>}
-      <Field label="Reminder">
+      <Field label="Reminder (shown on open HomeHub screens and sent to the connected calendar)">
         <select className="input" value={reminderMin ?? ''} onChange={(e) => setReminderMin(e.target.value === '' ? null : Number(e.target.value))}>
           {REMINDERS.map((r) => <option key={String(r.v)} value={r.v ?? ''}>{r.l}</option>)}
         </select>

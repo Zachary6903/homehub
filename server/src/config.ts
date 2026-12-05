@@ -1,7 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-const root = process.env.HOMEHUB_ROOT ?? path.resolve(process.cwd(), '.data');
+/** Repository root (this file lives in server/src or server/dist), so defaults don't depend on the working directory. */
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = process.env.HOMEHUB_ROOT ?? path.join(appRoot, '.data');
 
 function dir(envName: string, sub: string): string {
   const p = process.env[envName] ?? path.join(root, sub);
@@ -22,7 +25,7 @@ export const config = {
   importsDir: dir('HOMEHUB_IMPORTS_DIR', 'imports'),
   /** Optional read-only external photo library (mounted by the operator). */
   libraryDir: process.env.HOMEHUB_LIBRARY_DIR ?? '',
-  webDir: process.env.HOMEHUB_WEB_DIR ?? path.resolve(process.cwd(), '../web/dist'),
+  webDir: process.env.HOMEHUB_WEB_DIR ?? path.join(appRoot, 'web', 'dist'),
   /** Set to true only when served behind HTTPS (e.g. Tailscale Serve) so cookies get the Secure flag. */
   secureCookies: process.env.HOMEHUB_SECURE_COOKIES === 'true',
   trustProxy: process.env.HOMEHUB_TRUST_PROXY === 'true',

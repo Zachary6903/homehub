@@ -14,6 +14,7 @@ import type { DeviceProfile, Theme } from './lib/types';
 import { Toasts } from './components/Toast';
 import { ConfirmHost, Sheet } from './components/ui';
 import { UnlockHost, requestUnlock } from './components/Unlock';
+import { EventReminders } from './components/EventReminders';
 import { TimerAlarm } from './components/TimerAlarm';
 import { IdleScreensaver, NightDim } from './components/Screensaver';
 import { QuickAdd } from './components/QuickAdd';
@@ -123,6 +124,7 @@ function Shell({ children }: { children: ReactNode }) {
       )}
       <QuickAdd />
       <TimerAlarm />
+      <EventReminders />
       {isDisplay && <IdleScreensaver profile={profile} />}
       {profile.nightMode?.enabled && <NightDim night={profile.nightMode} />}
     </div>

@@ -42,7 +42,7 @@ export default function CalendarPage() {
     if (view === 'month') setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1));
     else setCursor(addDays(cursor, dir * (view === 'day' ? 1 : view === 'twoweek' ? 14 : view === 'agenda' ? 30 : 7)));
   };
-  const title = view === 'month' ? `${monthName(cursor.getMonth())} ${cursor.getFullYear()}`
+  const title = view === 'month' ? `${monthName(cursor.getMonth(), window.innerWidth < 1200)} ${cursor.getFullYear()}`
     : view === 'day' ? fmtDate(cursor, 'long')
     : `${monthName(range.from.getMonth(), true)} ${range.from.getDate()} – ${monthName(addDays(range.to, -1).getMonth(), true)} ${addDays(range.to, -1).getDate()}`;
 
@@ -60,7 +60,7 @@ export default function CalendarPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1 className="ellipsis">{title}</h1>
+        <h1 className="ellipsis" style={title.length > 12 ? { fontSize: 20 } : undefined}>{title}</h1>
         <div className="row gap-6">
           <button className="icon-btn" aria-label="Previous" onClick={() => step(-1)}><ChevronLeft /></button>
           <button className="btn" onClick={() => setCursor(startOfDay(new Date()))}>Today</button>

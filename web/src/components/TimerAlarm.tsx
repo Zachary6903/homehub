@@ -13,7 +13,9 @@ initAudioUnlock();
  * Works while HomeHub is open on screen; iPadOS does not let web pages sound alarms when asleep or in the background.
  */
 export function TimerAlarm() {
-  const timers = useTimers().data;
+  const q = useTimers();
+  // Only ring from live data, never from a cached copy restored after a reload.
+  const timers = q.isFetchedAfterMount ? q.data : undefined;
   const act = useAct();
   const [, force] = useState(0);
   const [silenced, setSilenced] = useState<Set<number>>(new Set());

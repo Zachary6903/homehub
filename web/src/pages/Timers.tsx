@@ -53,7 +53,7 @@ function Timers() {
             <div key={t.id} className={`card timer-card${t.state === 'done' ? ' timer-done' : ''}`}>
               <div className="strong ellipsis" style={{ maxWidth: '100%' }}>{t.label}</div>
               <Ring t={t} />
-              {ok && <div className="row gap-6">
+              {ok && <div className="row wrap gap-6" style={{ justifyContent: 'center' }}>
                 {t.state === 'running' && <button className="icon-btn" aria-label="Pause" onClick={() => a(t, 'pause')}><Pause /></button>}
                 {t.state === 'paused' && <button className="icon-btn primary" aria-label="Resume" onClick={() => a(t, 'resume')}><Play /></button>}
                 {t.state !== 'done' && <button className="btn sm" onClick={() => a(t, 'add', { ms: 60_000 })}><Plus size={14} />1 min</button>}

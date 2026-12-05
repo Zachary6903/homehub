@@ -73,7 +73,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       },
     });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api/') || req.method !== 'GET') return reply.status(404).send({ error: 'Not found' });
+      // Missing files (e.g. an old /assets/*.js after an upgrade) must 404 rather than receive the HTML page.
+      if (req.url.startsWith('/api/') || req.method !== 'GET' || /\.[a-z0-9]{1,8}(\?|$)/i.test(req.url)) return reply.status(404).send({ error: 'Not found' });
       return reply.type('text/html').header('Cache-Control', 'no-cache').sendFile('index.html');
     });
   }

@@ -29,7 +29,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 7 * 86400_000, buster: 'v1',
-      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && q.queryKey[0] !== 'me' } }}>
+      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['me', 'timers'].includes(String(q.queryKey[0])) } }}
+      // Restored data is shown instantly (useful offline) but always refreshed from the server right away.
+      onSuccess={() => { void queryClient.invalidateQueries(); }}>
       <BrowserRouter>
         <App queryClient={queryClient} />
       </BrowserRouter>

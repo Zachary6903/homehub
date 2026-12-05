@@ -449,3 +449,10 @@ table.data td { padding: 10px 8px; border-bottom: 1px solid var(--border); verti
 @media (max-width: 1000px) { .two-col, .side-layout { grid-template-columns: 1fr; height: auto; } }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* Short landscape screens (iPad 1024×768 with the status bar): keep the whole rail visible. */
+@media (max-height: 820px) {
+  .rail { gap: 1px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 6px; }
+  .rail-logo { width: 34px; height: 34px; margin-bottom: 4px; }
+  .rail a, .rail button.navbtn { min-height: 46px; gap: 1px; font-size: 10.5px; }
+  .rail a svg, .rail button.navbtn svg { width: 21px; height: 21px; }
+}
