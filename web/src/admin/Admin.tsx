@@ -129,7 +129,7 @@ function Members() {
   const [edit, setEdit] = useState<Member | 'new' | null>(null);
   return (
     <div className="col gap-16" style={{ maxWidth: 900 }}>
-      <div className="row"><span className="grow muted">Adults with a PIN can unlock settings on wall displays. Children can check off chores and tasks but can’t change settings.</span><button className="btn primary" onClick={() => setEdit('new')}><Plus size={17} />Add person</button></div>
+      <div className="row"><span className="grow muted">Adults with a PIN can unlock settings on wall displays. Adults with a password can sign in on their own phone or computer and connect their calendars in Settings › My calendars. Children can check off chores and tasks but can’t change settings.</span><button className="btn primary" onClick={() => setEdit('new')}><Plus size={17} />Add person</button></div>
       <div className="card">
         {members.map((m) => (
           <button key={m.id} className="list-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => setEdit(m)}>

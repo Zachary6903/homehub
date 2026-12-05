@@ -169,6 +169,75 @@ describe('calendar', () => {
   });
 });
 
+describe('personal calendar accounts', () => {
+  let jordan = 0; let jordanCookie = ''; let rileyCookie = ''; let display = '';
+  let jordanAcc = 0; let jordanCal = 0; let householdAcc = 0;
+  // Accounts are inserted directly: connecting a real provider needs the network.
+  const addAccount = async (owner: number | null, name: string, privacy = 'household') => {
+    const { db } = await import('./db.js');
+    const { encrypt } = await import('./lib/crypto.js');
+    const a = Number(db().prepare("INSERT INTO calendar_accounts (provider, name, secret, created_at, owner_member_id, default_privacy) VALUES ('ics', ?, ?, ?, ?, ?)")
+      .run(name, encrypt({ url: 'https://example.com/x.ics' }), Date.now(), owner, privacy).lastInsertRowid);
+    const c = Number(db().prepare("INSERT INTO calendars (account_id, remote_id, name, member_id, privacy) VALUES (?, 'r1', ?, ?, ?)").run(a, name, owner, privacy).lastInsertRowid);
+    return { a, c };
+  };
+  it('lets adults sign in and see only their own accounts', async () => {
+    jordan = (await call('POST', '/api/members', { name: 'Jordan', color: '#f59e0b', avatar: 'J', role: 'adult', password: 'jordanpass1' })).body.id;
+    const riley = (await call('POST', '/api/members', { name: 'Riley', color: '#8b5cf6', avatar: 'R', role: 'adult', password: 'rileypass12' })).body.id;
+    jordanCookie = cookieFrom((await call('POST', '/api/auth/login', { memberId: jordan, password: 'jordanpass1' }, '')).setCookie);
+    rileyCookie = cookieFrom((await call('POST', '/api/auth/login', { memberId: riley, password: 'rileypass12' }, '')).setCookie);
+    ({ a: jordanAcc, c: jordanCal } = await addAccount(jordan, "Jordan's work", 'busy'));
+    householdAcc = (await addAccount(null, 'School')).a;
+    const mine = await call('GET', '/api/calendar/accounts?mine=1', undefined, jordanCookie);
+    expect(mine.status).toBe(200);
+    expect(mine.body.accounts.map((a: { id: number }) => a.id)).toEqual([jordanAcc]);
+    expect(mine.body.accounts[0].ownerMemberId).toBe(jordan);
+    expect((await call('GET', '/api/calendar/accounts?mine=1', undefined, rileyCookie)).body.accounts).toHaveLength(0);
+    // The full list stays admin-only.
+    expect((await call('GET', '/api/calendar/accounts', undefined, jordanCookie)).status).toBe(403);
+    expect((await call('GET', '/api/calendar/accounts')).body.accounts.length).toBeGreaterThanOrEqual(3);
+  });
+  it('keeps other people out of an account', async () => {
+    expect((await call('DELETE', `/api/calendar/accounts/${jordanAcc}`, undefined, rileyCookie)).status).toBe(404);
+    expect((await call('PUT', `/api/calendar/calendars/${jordanCal}`, { privacy: 'household' }, rileyCookie)).status).toBe(404);
+    expect((await call('DELETE', `/api/calendar/accounts/${householdAcc}`, undefined, jordanCookie)).status).toBe(404);
+    expect((await call('POST', '/api/calendar/google/start', { accountId: jordanAcc }, rileyCookie)).status).toBe(404);
+  });
+  it('lets the owner change their calendars, but only assign them to themselves', async () => {
+    expect((await call('PUT', `/api/calendar/calendars/${jordanCal}`, { privacy: 'private', color: '#ef4444' }, jordanCookie)).status).toBe(200);
+    const members = (await call('GET', '/api/members')).body as { id: number }[];
+    const other = members.find((m) => m.id !== jordan)!.id;
+    expect((await call('PUT', `/api/calendar/calendars/${jordanCal}`, { memberId: other }, jordanCookie)).status).toBe(403);
+    // A private calendar is visible to its owner only.
+    const own = (await call('GET', '/api/calendar/calendars', undefined, jordanCookie)).body as { id: number }[];
+    expect(own.some((c) => c.id === jordanCal)).toBe(true);
+    const others = (await call('GET', '/api/calendar/calendars', undefined, rileyCookie)).body as { id: number }[];
+    expect(others.some((c) => c.id === jordanCal)).toBe(false);
+  });
+  it('needs a personal sign-in to connect, not a shared display', async () => {
+    const pair = await call('POST', '/api/devices/pairing-code', { name: 'Porch' });
+    display = cookieFrom((await call('POST', '/api/auth/pair', { code: pair.body.code }, '')).setCookie);
+    const members = (await call('GET', '/api/members')).body as { id: number; name: string }[];
+    const alex = members.find((m) => m.name === 'Alex')!.id;
+    await call('POST', '/api/auth/elevate', { memberId: alex, secret: '2468' }, display);
+    const r = await call('POST', '/api/calendar/accounts', { provider: 'ics', name: 'X', url: 'https://example.com/a.ics', personal: true }, display);
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe('personal_required');
+    expect((await call('GET', '/api/calendar/accounts?mine=1', undefined, display)).status).toBe(403);
+  });
+  it('tells adults to ask the admin when Google is not set up', async () => {
+    const r = await call('POST', '/api/calendar/google/start', { personal: true }, jordanCookie);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/administrator/);
+  });
+  it('removes a person’s accounts when they are removed', async () => {
+    expect((await call('DELETE', `/api/members/${jordan}`)).status).toBe(200);
+    const all = (await call('GET', '/api/calendar/accounts')).body.accounts as { id: number }[];
+    expect(all.some((a) => a.id === jordanAcc)).toBe(false);
+    expect(all.some((a) => a.id === householdAcc)).toBe(true);
+  });
+});
+
 describe('backups', () => {
   it('creates a consistent backup', async () => {
     const b = await call('POST', '/api/system/backups');

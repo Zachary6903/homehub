@@ -62,4 +62,4 @@ If your household connected Home Assistant, tap tiles to turn lights and switche
 
 ## Your settings
 
-**Settings** changes this device only: theme, style, accent color, background, dashboard layout and which menu sections show. Signed-in adults can change their password here.
+**Settings** changes this device only: theme, style, accent color, background, dashboard layout and which menu sections show. Signed-in adults can change their password here, and connect their own Google, Outlook, iCloud or other calendar under **My calendars** (see [CALENDAR_SETUP.md](CALENDAR_SETUP.md)).

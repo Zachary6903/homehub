@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, LayoutGrid, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { GripVertical, LayoutGrid, MoveDiagonal2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { can, useAct, useLayouts, useMe, useNotes, useSettings, useWeather } from '../lib/hooks';
 import { useProfile, saveLocalProfile } from '../App';
@@ -31,6 +31,8 @@ export function DashboardPage() {
   const alerts = useWeather().data?.alerts ?? [];
 
   useEffect(() => { if (layout && !editing) setDraft(layout.widgets); }, [layout, editing]);
+  // Hide floating buttons (Quick add) while editing so they don't cover a widget's resize corner.
+  useEffect(() => { document.body.classList.toggle('dash-editing', editing); return () => document.body.classList.remove('dash-editing'); }, [editing]);
   const widgets = editing ? draft : layout?.widgets ?? [];
 
   const chooseLayout = async (l: Layout) => {
@@ -48,15 +50,15 @@ export function DashboardPage() {
     if (!layout) return;
     act.mutate(() => api.put(`/api/layouts/${layout.id}`, { name: layout.name, widgets: draft }), { onSuccess: () => { toast('Layout saved'); setEditing(false); } });
   };
-  const upd = (i: number, p: Partial<Widget>) => setDraft(draft.map((w, j) => (j === i ? { ...w, ...p } : w)));
-  const move = (i: number, d: number) => { const n = [...draft]; const [x] = n.splice(i, 1); n.splice(Math.max(0, Math.min(n.length, i + d)), 0, x); setDraft(n); };
+  const ed = useGridEditing(setDraft);
 
   return (
     <div className="page">
       <div className="row" style={{ minHeight: 40, gap: 12 }}>
         <div className="grow col gap-4" style={{ minWidth: 0 }}>
           <h2 className="ellipsis" style={{ fontSize: 22 }}>{greeting()}{me.auth?.member ? `, ${me.auth.member.name}` : ''}</h2>
-          {!announcement && !alerts.length && <span className="small muted ellipsis">{settings?.householdName}{isDisplay && me.auth?.device ? ` · ${me.auth.device.name}` : ''}</span>}
+          {editing && <span className="small muted ellipsis">Drag a widget onto another to move it there. Drag its corner to resize.</span>}
+          {!editing && !announcement && !alerts.length && <span className="small muted ellipsis">{settings?.householdName}{isDisplay && me.auth?.device ? ` · ${me.auth.device.name}` : ''}</span>}
         </div>
         {announcement && !editing && <div className="banner info ellipsis" style={{ maxWidth: '55%' }}><Megaphone size={16} /><span className="ellipsis">{announcement.title || announcement.body}</span></div>}
         {alerts[0] && !editing && <div className="banner warn ellipsis" style={{ maxWidth: '40%' }}><AlertTriangle size={16} /><span className="ellipsis">{alerts[0].event}</span></div>}
@@ -73,23 +75,28 @@ export function DashboardPage() {
           </>
         )}
       </div>
-      <div className={`dash${editing ? ' editing' : ''}`}>
-        {widgets.map((w, i) => (
-          <WidgetCard key={w.id} widget={w}>
-            {editing && (
-              <div className="w-edit">
-                <button className="icon-btn sm" aria-label="Move earlier" onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
-                <button className="icon-btn sm" aria-label="Move later" onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
-                <button className="icon-btn sm" aria-label="Narrower" onClick={() => upd(i, { w: Math.max(2, w.w - 1) })}><Minus size={16} /></button>
-                <span className="chip sm">{w.w}×{w.h}</span>
-                <button className="icon-btn sm" aria-label="Wider" onClick={() => upd(i, { w: Math.min(12, w.w + 1) })}><Plus size={16} /></button>
-                <button className="icon-btn sm" aria-label="Change height" onClick={() => upd(i, { h: w.h >= 6 ? 1 : w.h + 1 })}>↕</button>
-                <button className="icon-btn sm" aria-label="Remove" onClick={() => setDraft(draft.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+      <div ref={ed.dashRef} className={`dash${editing ? ' editing' : ''}`}>
+        {widgets.map((w) => (
+          <WidgetCard key={w.id} widget={w} dragging={editing && ed.ghost?.id === w.id} dropTarget={editing && !!ed.ghost && ed.over === w.id}>
+            {editing && <>
+              <div className="w-drag" aria-hidden onPointerDown={(e) => ed.dragStart(e, w)}>
+                <GripVertical size={18} />
               </div>
-            )}
+              <div className="w-edit">
+                <span className="chip sm">{w.w}×{w.h}</span>
+                <button className="icon-btn sm" aria-label={`Remove ${WIDGETS[w.type]?.label ?? 'widget'}`} onClick={() => setDraft(draft.filter((x) => x.id !== w.id))}><Trash2 size={16} /></button>
+              </div>
+              <div className="w-resize" aria-hidden onPointerDown={(e) => ed.resizeStart(e, w)}>
+                <MoveDiagonal2 size={18} />
+              </div>
+            </>}
           </WidgetCard>
         ))}
       </div>
+      {ed.ghost && (() => { const d = WIDGETS[widgets.find((x) => x.id === ed.ghost!.id)?.type ?? '']; return (
+        <div className="w-ghost" style={{ left: ed.ghost.left, top: ed.ghost.top, width: ed.ghost.width, height: ed.ghost.height }}>
+          {d && <><d.Icon size={22} />{d.label}</>}
+        </div>); })()}
       {picker === 'layouts' && (
         <Sheet title="Dashboard layout" onClose={() => setPicker(null)}>
           <div className="col">
@@ -115,4 +122,97 @@ export function DashboardPage() {
       )}
     </div>
   );
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Touch and mouse editing for the dashboard grid (Pointer Events, so it works with fingers on the iPad).
+ * Dragging a widget shows a floating copy under the finger and highlights the widget it is over; letting go puts
+ * the dragged widget in that widget's place (or at the end when dropped on empty space). The grid is not reflowed
+ * during the drag, so nothing jumps around under the finger. The corner handle resizes in whole grid cells, live.
+ */
+function useGridEditing(setDraft: (fn: (cur: Widget[]) => Widget[]) => void) {
+  const dashRef = useRef<HTMLDivElement>(null);
+  const [ghost, setGhost] = useState<{ id: string; left: number; top: number; width: number; height: number } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const drag = useRef<{ id: string; offX: number; offY: number; over: string | null } | null>(null);
+  const resize = useRef<{ id: string; x: number; y: number; width: number; height: number; colStep: number; rowStep: number; cols: number; gap: number; rgap: number } | null>(null);
+
+  const cardOf = (e: RPointerEvent) => (e.currentTarget as HTMLElement).closest('.card') as HTMLElement;
+  // Moves are followed on window rather than with pointer capture: reordering moves the dragged card in the page,
+  // which would release a capture and lose the rest of the gesture.
+  // The registered listeners live in a ref so any later render can remove exactly those.
+  const listening = useRef<{ move: (e: PointerEvent) => void; up: () => void; cancel: () => void } | null>(null);
+  const follow = (move: (e: PointerEvent) => void) => {
+    stop();
+    const up = () => end(true); const cancel = () => end(false);
+    listening.current = { move, up, cancel };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
+  const stop = () => {
+    const l = listening.current;
+    if (!l) return;
+    window.removeEventListener('pointermove', l.move);
+    window.removeEventListener('pointerup', l.up);
+    window.removeEventListener('pointercancel', l.cancel);
+    listening.current = null;
+  };
+  useEffect(() => stop, []);
+
+  const dragStart = (e: RPointerEvent, w: Widget) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const r = cardOf(e).getBoundingClientRect();
+    drag.current = { id: w.id, offX: e.clientX - r.left, offY: e.clientY - r.top, over: null };
+    setGhost({ id: w.id, left: r.left, top: r.top, width: r.width, height: r.height });
+    follow(dragMove);
+  };
+  const dragMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    setGhost((g) => g && { ...g, left: e.clientX - d.offX, top: e.clientY - d.offY });
+    // The ghost has pointer-events: none, so this finds what is under the finger.
+    const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const id = (el?.closest('[data-wid]') as HTMLElement | null)?.dataset.wid ?? (el === dashRef.current ? '__end' : null);
+    const target = id === d.id ? null : id;
+    if (target !== d.over) { d.over = target; setOver(target); }
+  };
+  const drop = (id: string, target: string) => setDraft((cur) => {
+    const from = cur.findIndex((x) => x.id === id);
+    const to = target === '__end' ? cur.length - 1 : cur.findIndex((x) => x.id === target);
+    if (from < 0 || to < 0 || from === to) return cur;
+    const n = [...cur]; const [x] = n.splice(from, 1); n.splice(to, 0, x);
+    return n;
+  });
+
+  const resizeStart = (e: RPointerEvent, w: Widget) => {
+    if (e.button !== 0 || !dashRef.current) return;
+    const cs = getComputedStyle(dashRef.current);
+    const tracks = cs.gridTemplateColumns.split(' ').map(parseFloat).filter((n) => n > 0);
+    if (cs.display !== 'grid' || !tracks.length) return; // phone layout is a single column: nothing to resize
+    e.preventDefault(); e.stopPropagation();
+    const gap = parseFloat(cs.columnGap) || 0; const rgap = parseFloat(cs.rowGap) || 0;
+    const r = cardOf(e).getBoundingClientRect();
+    follow(resizeMove);
+    resize.current = { id: w.id, x: e.clientX, y: e.clientY, width: r.width, height: r.height, colStep: tracks[0] + gap,
+      rowStep: (r.height + rgap) / Math.max(1, w.h), cols: tracks.length, gap, rgap };
+  };
+  const resizeMove = (e: PointerEvent) => {
+    const r = resize.current;
+    if (!r) return;
+    const w = clamp(Math.round((r.width + r.gap + e.clientX - r.x) / r.colStep), 2, r.cols);
+    const h = clamp(Math.round((r.height + r.rgap + e.clientY - r.y) / r.rowStep), 1, 6);
+    setDraft((cur) => cur.map((x) => (x.id === r.id && (x.w !== w || x.h !== h) ? { ...x, w, h } : x)));
+  };
+
+  function end(commit: boolean) {
+    stop();
+    const d = drag.current;
+    if (commit && d?.over) drop(d.id, d.over);
+    drag.current = null; resize.current = null; setGhost(null); setOver(null);
+  }
+  return { dashRef, ghost, over, dragStart, resizeStart };
 }

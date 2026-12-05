@@ -65,6 +65,38 @@ test('dashboard shows widgets and the navigation fits an iPad landscape screen',
   expect(box!.y + box!.height).toBeLessThanOrEqual(768);
 });
 
+test('dashboard widgets can be dragged to a new place and resized from the corner', async () => {
+  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  const order = () => page.locator('.dash > [data-wid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-wid')));
+  const before = await order();
+  expect(before.length).toBeGreaterThan(2);
+  const first = page.locator(`[data-wid="${before[0]}"]`);
+  const last = page.locator(`[data-wid="${before[before.length - 1]}"]`);
+  // Drag the first widget onto the last one, in small steps like a finger would.
+  const a = (await first.boundingBox())!; const b = (await last.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+  const after = await order();
+  expect(after[after.length - 1]).toBe(before[0]);
+  // Resize: pull the corner one column to the right.
+  const span = async () => Number((await first.evaluate((e) => (e as HTMLElement).style.gridColumn)).replace('span ', ''));
+  const w0 = await span();
+  const corner = (await first.locator('.w-resize').boundingBox())!;
+  const col = ((await page.locator('.dash').boundingBox())!.width) / 12;
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + corner.width / 2 - col * 1.1, corner.y + corner.height / 2, { steps: 8 });
+  await page.mouse.up();
+  expect(await span()).toBe(w0 - 1);
+  // Saving keeps the new layout after a reload.
+  await page.getByRole('button', { name: 'Save layout' }).click();
+  await expect(page.getByRole('button', { name: 'Edit dashboard' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.dash > [data-wid]').last()).toHaveAttribute('data-wid', before[0]!);
+});
+
 test('quick add puts an item on the grocery list, grouped by aisle', async () => {
   await page.getByRole('button', { name: 'Quick add' }).click();
   await page.getByRole('button', { name: /Grocery/ }).click();

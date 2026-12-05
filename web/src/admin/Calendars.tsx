@@ -3,19 +3,30 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api } from '../lib/api';
-import { useAct, useMembers } from '../lib/hooks';
+import { useAct, useMe, useMembers } from '../lib/hooks';
 import { ago } from '../lib/format';
 import { Empty, Field, MemberPicker, Seg, Sheet, Spinner, Swatches, ToggleRow, confirm } from '../components/ui';
 import { toast } from '../components/Toast';
 
 interface AdminCal { id: number; name: string; color: string; memberId: number | null; enabled: boolean; readOnly: boolean; privacy: 'household' | 'busy' | 'private'; allowedMembers: number[]; hiddenDevices: number[]; kind: string; eventCount: number }
-interface Account { id: number; provider: string; name: string; status: string; lastSyncAt: number | null; lastError: string | null; nextSyncAt: number | null; syncIntervalMin: number; detail: string | null; calendars: AdminCal[] }
+interface Account { id: number; provider: string; name: string; ownerMemberId: number | null; status: string; lastSyncAt: number | null; lastError: string | null; nextSyncAt: number | null; syncIntervalMin: number; detail: string | null; calendars: AdminCal[] }
 interface Resp { accounts: Account[]; oauth: { google: { clientId: string; redirectUri: string; hasSecret: boolean } | null; microsoft: { clientId: string; tenant: string } | null } }
 
 const PROVIDER: Record<string, string> = { local: 'HomeHub', ics: 'Subscribed link (ICS)', caldav: 'CalDAV', icloud: 'iCloud', google: 'Google', microsoft: 'Microsoft 365 / Outlook' };
+type Privacy = AdminCal['privacy'];
+/** Extra fields sent when connecting a new account: whose it is and who sees its calendars. */
+interface NewOpts { personal: boolean; privacy: Privacy }
 
-export default function CalendarsAdmin() {
-  const q = useQuery({ queryKey: ['cal-accounts'], queryFn: () => api.get<Resp>('/api/calendar/accounts'), refetchInterval: (qq) => qq.state.data?.accounts.some((a) => a.status === 'syncing') ? 3000 : false });
+export default function CalendarsAdmin() { return <CalendarAccounts />; }
+
+/**
+ * Calendar connections. The admin view manages every account; `personal` shows only the signed-in person's own
+ * accounts (Settings › My calendars), whose calendars belong to them.
+ */
+export function CalendarAccounts({ personal = false }: { personal?: boolean }) {
+  const q = useQuery({ queryKey: ['cal-accounts', personal ? 'mine' : 'all'], queryFn: () => api.get<Resp>(`/api/calendar/accounts${personal ? '?mine=1' : ''}`), refetchInterval: (qq) => qq.state.data?.accounts.some((a) => a.status === 'syncing') ? 3000 : false });
+  const members = useMembers().data ?? [];
+  const isAdmin = useMe().data?.auth?.role === 'admin';
   const [params, setParams] = useSearchParams();
   const [adding, setAdding] = useState(false);
   const [oauth, setOauth] = useState(false);
@@ -28,19 +39,23 @@ export default function CalendarsAdmin() {
   }, [params, setParams]);
   if (!q.data) return <Spinner />;
   const { accounts, oauth: cfg } = q.data;
+  const owner = (a: Account) => a.ownerMemberId ? members.find((m) => m.id === a.ownerMemberId)?.name : null;
   return (
     <div className="col gap-16" style={{ maxWidth: 960 }}>
       <div className="row wrap">
-        <span className="grow muted">Connect each family member’s calendars. HomeHub keeps a private copy on your server and checks for changes every few minutes.</span>
-        <button className="btn" onClick={() => setOauth(true)}>Google / Microsoft setup</button>
-        <button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} />Add calendar</button>
+        <span className="grow muted">{personal
+          ? 'Connect your own Google, Outlook, iCloud or other calendar. Its events show on HomeHub in your color, and you choose who sees the details. Only you and HomeHub administrators can manage these connections.'
+          : 'Connect calendars for the whole family. Adults can also connect their own calendars from Settings › My calendars. HomeHub keeps a private copy on your server and checks for changes every few minutes.'}</span>
+        {!personal && <button className="btn" onClick={() => setOauth(true)}>Google / Microsoft setup</button>}
+        <button className="btn primary" onClick={() => setAdding(true)}><Plus size={17} />{personal ? 'Connect a calendar' : 'Add calendar'}</button>
       </div>
+      {personal && accounts.length === 0 && <Empty emoji="📅" title="No calendars connected yet" />}
       {accounts.map((a) => (
         <section key={a.id} className="card col gap-6">
           <div className="row wrap">
             <div className="grow col gap-4">
               <span className="strong" style={{ fontSize: 17 }}>{a.name}</span>
-              <span className="small muted">{PROVIDER[a.provider] ?? a.provider}{a.detail ? ` · ${a.detail}` : ''}</span>
+              <span className="small muted">{PROVIDER[a.provider] ?? a.provider}{a.detail ? ` · ${a.detail}` : ''}{!personal && owner(a) ? ` · ${owner(a)}’s own account` : ''}</span>
             </div>
             {a.provider !== 'local' && <>
               <Status a={a} />
@@ -60,10 +75,10 @@ export default function CalendarsAdmin() {
           ))}
         </section>
       ))}
-      {adding && <AddAccount cfg={cfg} onClose={() => setAdding(false)} onNeedOauth={() => { setAdding(false); setOauth(true); }} />}
+      {adding && <AddAccount cfg={cfg} personal={personal} onClose={() => setAdding(false)} onNeedOauth={() => { if (personal) { toast(isAdmin ? 'Set up this sign-in first in Admin › Calendars › Google / Microsoft setup' : 'Ask your HomeHub administrator to set up this sign-in first', 'error'); return; } setAdding(false); setOauth(true); }} isAdmin={isAdmin} />}
       {oauth && <OauthConfig cfg={cfg} onClose={() => setOauth(false)} />}
-      {cal && <CalendarEditor c={cal.c} provider={cal.provider} onClose={() => setCal(null)} />}
-      {reconnect && <Reconnect a={reconnect} onClose={() => setReconnect(null)} />}
+      {cal && <CalendarEditor c={cal.c} provider={cal.provider} personal={personal} onClose={() => setCal(null)} />}
+      {reconnect && <Reconnect a={reconnect} cfg={cfg} onClose={() => setReconnect(null)} />}
     </div>
   );
 }
@@ -89,14 +104,15 @@ function NewLocalCalendar() {
   </>;
 }
 
-function CalendarEditor({ c, provider, onClose }: { c: AdminCal; provider: string; onClose: () => void }) {
+function CalendarEditor({ c, provider, personal, onClose }: { c: AdminCal; provider: string; personal: boolean; onClose: () => void }) {
   const members = useMembers().data ?? [];
-  const devices = useQuery({ queryKey: ['devices'], queryFn: () => api.get<{ id: number; name: string }[]>('/api/devices') }).data ?? [];
+  const devices = useQuery({ queryKey: ['devices'], queryFn: () => api.get<{ id: number; name: string }[]>('/api/devices'), enabled: !personal }).data ?? [];
   const act = useAct();
   const fileRef = useRef<HTMLInputElement>(null);
   const [f, setF] = useState(c);
   const isLocal = provider === 'local' && c.kind === 'normal';
-  const save = () => act.mutate(() => api.put(`/api/calendar/calendars/${c.id}`, { name: f.name, color: f.color, memberId: f.memberId, enabled: f.enabled, readOnly: f.readOnly, privacy: f.privacy, allowedMembers: f.allowedMembers, hiddenDevices: f.hiddenDevices }), { onSuccess: onClose });
+  const save = () => act.mutate(() => api.put(`/api/calendar/calendars/${c.id}`, { name: f.name, color: f.color, enabled: f.enabled, readOnly: f.readOnly, privacy: f.privacy, allowedMembers: f.allowedMembers,
+    ...(personal ? {} : { memberId: f.memberId, hiddenDevices: f.hiddenDevices }) }), { onSuccess: onClose });
   const importIcs = async (file: File | undefined) => {
     if (!file) return;
     const form = new FormData(); form.append('file', file, file.name);
@@ -110,16 +126,16 @@ function CalendarEditor({ c, provider, onClose }: { c: AdminCal; provider: strin
       <button className="btn primary" onClick={save}>Save</button></>}>
       <div className="form-grid">
         <Field label="Name in HomeHub"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="Belongs to"><select className="input" value={f.memberId ?? ''} onChange={(e) => setF({ ...f, memberId: e.target.value ? Number(e.target.value) : null })}><option value="">Whole family</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
+        {!personal && <Field label="Belongs to"><select className="input" value={f.memberId ?? ''} onChange={(e) => setF({ ...f, memberId: e.target.value ? Number(e.target.value) : null })}><option value="">Whole family</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
       </div>
       <Field label="Color"><Swatches value={f.color} onChange={(color) => setF({ ...f, color })} /></Field>
       <ToggleRow label="Show in HomeHub" on={f.enabled} onChange={(enabled) => setF({ ...f, enabled })} />
       <ToggleRow label="Read-only in HomeHub" hint="Prevent adding or changing events from HomeHub" on={f.readOnly} onChange={(readOnly) => setF({ ...f, readOnly })} />
       <Field label="Who sees event details">
-        <Seg value={f.privacy} onChange={(privacy) => setF({ ...f, privacy })} options={[{ value: 'household', label: 'Everyone' }, { value: 'busy', label: 'Others see “Busy”' }, { value: 'private', label: 'Only chosen people' }]} />
+        <Seg value={f.privacy} onChange={(privacy) => setF({ ...f, privacy })} options={PRIVACY_OPTIONS(personal)} />
       </Field>
       {f.privacy !== 'household' && (
-        <Field label={f.privacy === 'busy' ? 'People who see full details (others see “Busy”)' : 'People who can see this calendar'}>
+        <Field label={f.privacy === 'busy' ? `People who see full details${personal ? ' besides you' : ''} (others see “Busy”)` : `People who can see this calendar${personal ? ' besides you' : ''}`}>
           <MemberPicker members={members} value={f.allowedMembers} onChange={(allowedMembers) => setF({ ...f, allowedMembers })} />
         </Field>
       )}
@@ -136,36 +152,46 @@ function CalendarEditor({ c, provider, onClose }: { c: AdminCal; provider: strin
 // ---------------- Adding accounts ----------------
 type Kind = 'google' | 'microsoft' | 'icloud' | 'caldav' | 'ics';
 
-function AddAccount({ cfg, onClose, onNeedOauth }: { cfg: Resp['oauth']; onClose: () => void; onNeedOauth: () => void }) {
+const PRIVACY_OPTIONS = (personal: boolean) => [{ value: 'household' as const, label: 'Everyone' }, { value: 'busy' as const, label: 'Others see “Busy”' },
+  { value: 'private' as const, label: personal ? 'Only me' : 'Only chosen people' }];
+
+function AddAccount({ cfg, personal, isAdmin, onClose, onNeedOauth }: { cfg: Resp['oauth']; personal: boolean; isAdmin: boolean; onClose: () => void; onNeedOauth: () => void }) {
   const [kind, setKind] = useState<Kind | null>(null);
+  const [privacy, setPrivacy] = useState<Privacy>('household');
+  const opts: NewOpts = { personal, privacy };
   if (!kind) {
-    const opts: { k: Kind; title: string; hint: string }[] = [
-      { k: 'google', title: 'Google Calendar', hint: cfg.google ? 'Sign in with Google' : 'Needs a one-time Google setup' },
-      { k: 'microsoft', title: 'Outlook / Microsoft 365', hint: cfg.microsoft ? 'Sign in with Microsoft' : 'Needs a one-time Microsoft setup' },
+    const setupHint = personal ? (isAdmin ? 'Set this up first in Admin › Calendars' : 'Your HomeHub administrator needs to set this up first') : null;
+    const choices: { k: Kind; title: string; hint: string }[] = [
+      { k: 'google', title: 'Google Calendar', hint: cfg.google ? 'Sign in with Google' : setupHint ?? 'Needs a one-time Google setup' },
+      { k: 'microsoft', title: 'Outlook / Microsoft 365', hint: cfg.microsoft ? 'Sign in with Microsoft' : setupHint ?? 'Needs a one-time Microsoft setup' },
       { k: 'icloud', title: 'iCloud Calendar', hint: 'Uses an app-specific password' },
       { k: 'caldav', title: 'Other CalDAV server', hint: 'Nextcloud, Fastmail, Synology, Radicale…' },
       { k: 'ics', title: 'Calendar link (ICS)', hint: 'Read-only: school, sports, holidays' },
     ];
     return (
-      <Sheet title="Add a calendar" onClose={onClose}>
-        {opts.map((o) => <button key={o.k} className="list-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => ((o.k === 'google' && !cfg.google) || (o.k === 'microsoft' && !cfg.microsoft)) ? onNeedOauth() : setKind(o.k)}>
+      <Sheet title={personal ? 'Connect your calendar' : 'Add a calendar'} onClose={onClose}>
+        <Field label="Who sees the event details">
+          <Seg value={privacy} onChange={setPrivacy} options={PRIVACY_OPTIONS(personal)} />
+        </Field>
+        <p className="small muted" style={{ marginTop: -4 }}>{privacy === 'household' ? 'Everyone in the family sees your events on HomeHub.' : privacy === 'busy' ? 'Others, and shared wall displays, see only “Busy” at those times.' : personal ? 'Only you see these events when signed in. They don’t appear on shared wall displays.' : 'Only the people you choose see these calendars. They don’t appear on shared wall displays.'} You can change this for each calendar later.</p>
+        {choices.map((o) => <button key={o.k} className="list-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => ((o.k === 'google' && !cfg.google) || (o.k === 'microsoft' && !cfg.microsoft)) ? onNeedOauth() : setKind(o.k)}>
           <span className="grow col gap-4"><span className="title">{o.title}</span><span className="small muted">{o.hint}</span></span></button>)}
       </Sheet>
     );
   }
-  if (kind === 'google') return <GoogleConnect redirectUri={cfg.google!.redirectUri} accountId={null} onClose={onClose} />;
-  if (kind === 'microsoft') return <MicrosoftConnect accountId={null} onClose={onClose} />;
-  return <CredentialForm kind={kind} onClose={onClose} />;
+  if (kind === 'google') return <GoogleConnect redirectUri={cfg.google!.redirectUri} accountId={null} opts={opts} onClose={onClose} />;
+  if (kind === 'microsoft') return <MicrosoftConnect accountId={null} opts={opts} onClose={onClose} />;
+  return <CredentialForm kind={kind} opts={opts} onClose={onClose} />;
 }
 
-function CredentialForm({ kind, onClose }: { kind: 'icloud' | 'caldav' | 'ics'; onClose: () => void }) {
+function CredentialForm({ kind, opts, onClose }: { kind: 'icloud' | 'caldav' | 'ics'; opts: NewOpts; onClose: () => void }) {
   const [f, setF] = useState({ name: kind === 'icloud' ? 'iCloud' : kind === 'ics' ? '' : 'CalDAV', url: '', serverUrl: '', username: '', password: '' });
   const [busy, setBusy] = useState(false);
   const act = useAct();
   const submit = async () => {
     setBusy(true);
     const body = kind === 'ics' ? { provider: 'ics', name: f.name, url: f.url } : kind === 'icloud' ? { provider: 'icloud', name: f.name, username: f.username, password: f.password.trim().toLowerCase() } : { provider: 'caldav', name: f.name, serverUrl: f.serverUrl, username: f.username, password: f.password };
-    try { await api.post('/api/calendar/accounts', body); toast('Calendar connected'); act.mutate(async () => undefined); onClose(); }
+    try { await api.post('/api/calendar/accounts', { ...body, ...opts }); toast('Calendar connected'); act.mutate(async () => undefined); onClose(); }
     catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(false); }
   };
   return (
@@ -186,7 +212,7 @@ function CredentialForm({ kind, onClose }: { kind: 'icloud' | 'caldav' | 'ics'; 
   );
 }
 
-function GoogleConnect({ redirectUri, accountId, onClose }: { redirectUri: string; accountId: number | null; onClose: () => void }) {
+function GoogleConnect({ redirectUri, accountId, opts, onClose }: { redirectUri: string; accountId: number | null; opts?: NewOpts; onClose: () => void }) {
   const [name, setName] = useState('');
   const [started, setStarted] = useState<{ authUrl: string } | null>(null);
   const [pasted, setPasted] = useState('');
@@ -195,7 +221,7 @@ function GoogleConnect({ redirectUri, accountId, onClose }: { redirectUri: strin
   const loopback = /^http:\/\/(127\.0\.0\.1|localhost)/.test(redirectUri);
   const start = async () => {
     try {
-      const r = await api.post<{ authUrl: string }>('/api/calendar/google/start', { name, accountId });
+      const r = await api.post<{ authUrl: string }>('/api/calendar/google/start', { name, accountId, ...opts });
       if (!loopback) { window.location.href = r.authUrl; return; }
       setStarted(r);
     } catch (e) { toast((e as Error).message, 'error'); }
@@ -222,7 +248,7 @@ function GoogleConnect({ redirectUri, accountId, onClose }: { redirectUri: strin
   );
 }
 
-function MicrosoftConnect({ accountId, onClose }: { accountId: number | null; onClose: () => void }) {
+function MicrosoftConnect({ accountId, opts, onClose }: { accountId: number | null; opts?: NewOpts; onClose: () => void }) {
   const [name, setName] = useState('');
   const [flow, setFlow] = useState<{ flowId: string; userCode: string; verificationUri: string } | null>(null);
   const [status, setStatus] = useState<{ status: string; error?: string } | null>(null);
@@ -238,7 +264,7 @@ function MicrosoftConnect({ accountId, onClose }: { accountId: number | null; on
     }, 3000);
     return () => window.clearInterval(t);
   }, [flow]);
-  const start = async () => { try { setFlow(await api.post('/api/calendar/microsoft/start', { name, accountId })); } catch (e) { toast((e as Error).message, 'error'); } };
+  const start = async () => { try { setFlow(await api.post('/api/calendar/microsoft/start', { name, accountId, ...opts })); } catch (e) { toast((e as Error).message, 'error'); } };
   return (
     <Sheet title="Connect Outlook / Microsoft 365" onClose={onClose} footer={!flow ? <button className="btn primary" onClick={start}>Get sign-in code</button> : undefined}>
       {!flow ? <>
@@ -254,11 +280,10 @@ function MicrosoftConnect({ accountId, onClose }: { accountId: number | null; on
   );
 }
 
-function Reconnect({ a, onClose }: { a: Account; onClose: () => void }) {
+function Reconnect({ a, cfg, onClose }: { a: Account; cfg: Resp['oauth']; onClose: () => void }) {
   const [pw, setPw] = useState('');
   const act = useAct();
-  const cfg = useQuery({ queryKey: ['cal-accounts'], queryFn: () => api.get<Resp>('/api/calendar/accounts') }).data?.oauth;
-  if (a.provider === 'google' && cfg?.google) return <GoogleConnect redirectUri={cfg.google.redirectUri} accountId={a.id} onClose={onClose} />;
+  if (a.provider === 'google' && cfg.google) return <GoogleConnect redirectUri={cfg.google.redirectUri} accountId={a.id} onClose={onClose} />;
   if (a.provider === 'microsoft') return <MicrosoftConnect accountId={a.id} onClose={onClose} />;
   return (
     <Sheet title={`Reconnect ${a.name}`} onClose={onClose} footer={<button className="btn primary" disabled={!pw} onClick={() => act.mutate(() => api.put(`/api/calendar/accounts/${a.id}`, { password: a.provider === 'icloud' ? pw.trim().toLowerCase() : pw }), { onSuccess: () => { toast('Reconnected'); onClose(); } })}>Save</button>}>

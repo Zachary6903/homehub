@@ -18,9 +18,9 @@ Name, time zone, units, clock and date format, week start, weather location, whi
 ## Family (Admin → Family)
 
 - Add people with name, color, avatar, birthday (which creates an automatic countdown) and role.
-- **Password**: lets adults sign in on their own phones and computers (8+ characters).
+- **Password**: lets adults sign in on their own phones and computers (8+ characters). Signed-in adults can connect their own calendars in **Settings → My calendars**.
 - **PIN** (4–8 digits): unlocks settings on wall displays and approves chores. Give every adult a PIN.
-- Removing a person ends their sign-ins and archives them. Their history stays but is no longer assigned to them. HomeHub always keeps at least one administrator.
+- Removing a person ends their sign-ins, disconnects the calendars they connected themselves (HomeHub's copy only; nothing is deleted from their account), and archives them. Their history stays but is no longer assigned to them. HomeHub always keeps at least one administrator.
 
 ## Displays (Admin → Displays)
 
@@ -30,7 +30,7 @@ Name, time zone, units, clock and date format, week start, weather location, whi
 
 ## Calendars (Admin → Calendars)
 
-Connect accounts, set colors and owners, choose privacy, hide calendars on particular displays, sync now, reconnect, import/export `.ics` and create HomeHub-only calendars. See [CALENDAR_SETUP.md](CALENDAR_SETUP.md).
+Connect household accounts, see and manage the accounts each adult connected themselves (marked "…'s own account"), set Google and Microsoft sign-in up once for everyone, set colors and owners, choose privacy, hide calendars on particular displays, sync now, reconnect, import/export `.ics` and create HomeHub-only calendars. See [CALENDAR_SETUP.md](CALENDAR_SETUP.md).
 
 ## Smart home (Admin → Smart home)
 
@@ -51,4 +51,10 @@ Displays can control **only** the devices you add, and only with safe actions (t
 
 ## Dashboard layouts
 
-On the dashboard, tap the **grid icon** to switch layouts, or the **pencil** to edit the current one: add widgets, move them, change width or height, or remove them, then **Save layout**. Layouts are shared, so editing one changes it on every display that uses it. Each display chooses its own layout.
+On the dashboard, tap the **grid icon** to switch layouts, or the **pencil** to edit the current one. While editing:
+
+- **Move**: drag a widget and drop it onto another widget to put it in that spot. The target is outlined while you drag. Drop it on empty space to move it to the end.
+- **Resize**: drag the round handle in a widget's bottom-right corner. Sizes snap to the grid, and the size (columns × rows) shows at the top of each widget.
+- **Add** with **+ Widget**, **remove** with the trash icon, then **Save layout**, or **Cancel** to undo everything.
+
+Widgets fill gaps automatically, so they never overlap. Layouts are shared, so editing one changes it on every display that uses it. Each display chooses its own layout.

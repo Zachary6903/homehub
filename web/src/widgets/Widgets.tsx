@@ -38,10 +38,10 @@ export const WIDGETS: Record<string, { label: string; Icon: typeof Clock; w: num
   contacts: { label: 'Important numbers', Icon: Phone, w: 4, h: 2, C: ContactsWidget },
 };
 
-export function WidgetCard({ widget, children }: { widget: Widget; children?: ReactNode }) {
+export function WidgetCard({ widget, children, dragging, dropTarget }: { widget: Widget; children?: ReactNode; dragging?: boolean; dropTarget?: boolean }) {
   const def = WIDGETS[widget.type];
   return (
-    <section className={`card w-${widget.type}${widget.h >= 4 ? ' w-tall' : ''}`} style={{ gridColumn: `span ${widget.w}`, gridRow: `span ${widget.h}` }}>
+    <section data-wid={widget.id} className={`card w-${widget.type}${widget.h >= 4 ? ' w-tall' : ''}${dragging ? ' dragging' : ''}${dropTarget ? ' drop-target' : ''}`} style={{ gridColumn: `span ${widget.w}`, gridRow: `span ${widget.h}` }}>
       {children}
       {def ? <def.C w={widget.w} h={widget.h} config={widget.config} /> : <Empty emoji="🧩" title="Unknown widget" />}
     </section>

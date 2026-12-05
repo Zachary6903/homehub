@@ -1,8 +1,8 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { db, getSetting, j, now, setSetting } from '../db.js';
-import { HttpError, requireLevel } from '../auth.js';
+import { HttpError, requireLevel, type AuthCtx } from '../auth.js';
 import { publish } from '../lib/bus.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { parse, idParam, color } from '../lib/validate.js';
@@ -48,39 +48,65 @@ function accountView(a: AccountRow) {
   const s = a.provider === 'local' ? null : decrypt<Record<string, unknown>>(a.secret);
   return {
     id: a.id, provider: a.provider, name: a.name, status: isSyncing(a.id) ? 'syncing' : a.status, lastSyncAt: a.last_sync_at,
-    lastError: a.last_error, nextSyncAt: a.next_sync_at, syncIntervalMin: a.sync_interval_min,
+    lastError: a.last_error, nextSyncAt: a.next_sync_at, syncIntervalMin: a.sync_interval_min, ownerMemberId: a.owner_member_id,
     detail: (s?.email as string) ?? (s?.username as string) ?? (a.provider === 'ics' ? String(s?.url ?? '').replace(/\?.*$/, '?…') : null),
   };
 }
 
+type Privacy = 'household' | 'busy' | 'private';
+const PrivacyEnum = z.enum(['household', 'busy', 'private']);
+
+/**
+ * Who a newly connected account belongs to. Adults always connect their own account, and only from a personal sign-in
+ * (never a shared wall display), so a password or Google sign-in is never typed on the family screen.
+ * Admins connect household accounts (no owner) unless they ask for a personal one.
+ */
+function newAccountOwner(auth: AuthCtx, personal: boolean): number | null {
+  if (auth.role === 'admin' && !personal) return null;
+  if (!auth.memberId) throw new HttpError(403, 'Sign in with your own account on a phone or computer to connect your calendars', 'personal_required');
+  return auth.memberId;
+}
+
+/** An admin may manage any account; anyone else only their own. */
+function requireAccountAccess(req: FastifyRequest, id: number): AccountRow {
+  const auth = requireLevel(req, 'manage');
+  const a = getAccount(id);
+  if (!a) throw new HttpError(404, 'Account not found');
+  if (auth.role !== 'admin' && (!auth.memberId || a.owner_member_id !== auth.memberId)) throw new HttpError(404, 'Account not found');
+  return a;
+}
+
 // ---- OAuth flow state (in memory, short-lived) ----
-const googlePending = new Map<string, { verifier: string; name: string; accountId: number | null; created: number }>();
-const msFlows = new Map<string, { status: 'pending' | 'done' | 'error'; error?: string; accountId?: number; userCode: string; uri: string; expires: number }>();
+interface NewAccountOpts { owner: number | null; privacy: Privacy }
+const googlePending = new Map<string, { verifier: string; name: string; accountId: number | null; created: number; sessionId: string; personal: boolean } & NewAccountOpts>();
+const msFlows = new Map<string, { status: 'pending' | 'done' | 'error'; error?: string; accountId?: number; userCode: string; uri: string; expires: number; sessionId: string }>();
 
 interface OAuthConfig { google?: { clientId: string; clientSecret: string; redirectUri: string }; microsoft?: { clientId: string; tenant: string } }
 const oauthConfig = () => decrypt<OAuthConfig>(getSetting<string | null>('oauth_config', null)) ?? {};
 
-function saveAccount(provider: string, name: string, secret: unknown, accountId: number | null): number {
+function saveAccount(provider: string, name: string, secret: unknown, accountId: number | null, opts: NewAccountOpts = { owner: null, privacy: 'household' }): number {
   if (accountId) {
     db().prepare("UPDATE calendar_accounts SET secret = ?, status = 'ok', last_error = NULL, fail_count = 0, next_sync_at = NULL WHERE id = ?").run(encrypt(secret), accountId);
     return accountId;
   }
-  const r = db().prepare('INSERT INTO calendar_accounts (provider, name, secret, created_at) VALUES (?, ?, ?, ?)').run(provider, name, encrypt(secret), now());
+  const r = db().prepare('INSERT INTO calendar_accounts (provider, name, secret, created_at, owner_member_id, default_privacy) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(provider, name, encrypt(secret), now(), opts.owner, opts.privacy);
   return Number(r.lastInsertRowid);
 }
 
-async function finishGoogle(code: string, state: string): Promise<number> {
+async function finishGoogle(code: string, state: string, auth: AuthCtx): Promise<{ id: number; personal: boolean }> {
   const p = googlePending.get(state);
-  if (!p || p.created < now() - 15 * 60_000) throw new HttpError(400, 'This sign-in link has expired. Start again.');
+  // The sign-in must be finished by the same session that started it.
+  if (!p || p.created < now() - 15 * 60_000 || p.sessionId !== auth.sessionId) throw new HttpError(400, 'This sign-in link has expired. Start again.');
   googlePending.delete(state);
   const cfg = oauthConfig().google;
   if (!cfg) throw new HttpError(400, 'Google is not configured');
   const secret = await googleExchange(cfg.clientId, cfg.clientSecret, cfg.redirectUri, code, p.verifier).catch((e) => { throw new HttpError(400, (e as Error).message); });
-  const id = saveAccount('google', p.name || secret.email || 'Google', secret, p.accountId);
+  const id = saveAccount('google', p.name || secret.email || 'Google', secret, p.accountId, p);
   await refreshCalendarList(getAccount(id)!, true);
   void syncAccount(id, { force: true });
   publish('calendars');
-  return id;
+  return { id, personal: p.personal };
 }
 
 export default async function calendarRoutes(app: FastifyInstance) {
@@ -130,9 +156,14 @@ export default async function calendarRoutes(app: FastifyInstance) {
     }));
   });
 
+  /** Admin view lists every account; `?mine=1` lists only the signed-in person's own accounts (any adult). */
   app.get('/api/calendar/accounts', async (req) => {
-    requireLevel(req, 'admin');
-    const accounts = db().prepare('SELECT * FROM calendar_accounts ORDER BY id').all() as AccountRow[];
+    const { mine } = parse(z.object({ mine: z.string().optional() }), req.query);
+    const auth = requireLevel(req, mine ? 'manage' : 'admin');
+    if (mine && !auth.memberId) throw new HttpError(403, 'Sign in with your own account on a phone or computer to connect your calendars', 'personal_required');
+    const accounts = (mine
+      ? db().prepare('SELECT * FROM calendar_accounts WHERE owner_member_id = ? ORDER BY id').all(auth.memberId)
+      : db().prepare('SELECT * FROM calendar_accounts ORDER BY id').all()) as AccountRow[];
     const cals = db().prepare('SELECT c.*, (SELECT COUNT(*) FROM events e WHERE e.calendar_id = c.id) AS event_count FROM calendars c ORDER BY id').all() as (CalendarRow & { event_count: number })[];
     const cfg = oauthConfig();
     return {
@@ -156,9 +187,16 @@ export default async function calendarRoutes(app: FastifyInstance) {
     allowedMembers: z.array(z.number().int()).optional(), hiddenDevices: z.array(z.number().int()).optional(),
   });
   app.put('/api/calendar/calendars/:id', async (req) => {
-    requireLevel(req, 'admin');
+    const auth = requireLevel(req, 'manage');
     const { id } = parse(idParam, req.params);
     const b = parse(CalendarPatch, req.body);
+    if (auth.role !== 'admin') {
+      // Adults may change calendars in their own accounts, and may only assign them to themselves.
+      const cal = db().prepare('SELECT account_id FROM calendars WHERE id = ?').get(id) as { account_id: number } | undefined;
+      if (!cal) throw new HttpError(404, 'Calendar not found');
+      requireAccountAccess(req, cal.account_id);
+      if (b.memberId !== undefined && b.memberId !== null && b.memberId !== auth.memberId) throw new HttpError(403, 'You can only assign your own calendars to yourself');
+    }
     const map: Record<string, [string, (v: unknown) => unknown]> = {
       name: ['name', (v) => v], color: ['color', (v) => v], memberId: ['member_id', (v) => v], enabled: ['enabled', (v) => (v ? 1 : 0)],
       readOnly: ['read_only', (v) => (v ? 1 : 0)], privacy: ['privacy', (v) => v], allowedMembers: ['allowed_members', (v) => JSON.stringify(v)],
@@ -205,9 +243,13 @@ export default async function calendarRoutes(app: FastifyInstance) {
       password: z.string().regex(/^[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}$/, 'Use an app-specific password (xxxx-xxxx-xxxx-xxxx) from appleid.apple.com') }),
   ]);
 
+  const NewAccountOptions = z.object({ personal: z.boolean().default(false), privacy: PrivacyEnum.default('household') });
+
   app.post('/api/calendar/accounts', async (req) => {
-    requireLevel(req, 'admin');
+    const auth = requireLevel(req, 'manage');
     const b = parse(NewAccount, req.body);
+    const o = parse(NewAccountOptions, { personal: (req.body as { personal?: unknown })?.personal, privacy: (req.body as { privacy?: unknown })?.privacy });
+    const owner = newAccountOwner(auth, o.personal);
     let secret: unknown;
     try {
       if (b.provider === 'ics') {
@@ -220,7 +262,7 @@ export default async function calendarRoutes(app: FastifyInstance) {
     } catch (e) {
       throw new HttpError(400, `Could not connect: ${(e as Error).message}`);
     }
-    const id = saveAccount(b.provider, b.name, secret, null);
+    const id = saveAccount(b.provider, b.name, secret, null, { owner, privacy: o.privacy });
     await refreshCalendarList(getAccount(id)!, true);
     await syncAccount(id, { force: true, log: req.log });
     publish('calendars');
@@ -228,12 +270,10 @@ export default async function calendarRoutes(app: FastifyInstance) {
   });
 
   app.put('/api/calendar/accounts/:id', async (req) => {
-    requireLevel(req, 'admin');
     const { id } = parse(idParam, req.params);
+    const a = requireAccountAccess(req, id);
     const b = parse(z.object({ name: z.string().trim().min(1).max(80).optional(), syncIntervalMin: z.number().int().min(5).max(1440).optional(),
       password: z.string().max(500).optional() }), req.body);
-    const a = getAccount(id);
-    if (!a) throw new HttpError(404, 'Account not found');
     if (b.name) db().prepare('UPDATE calendar_accounts SET name = ? WHERE id = ?').run(b.name, id);
     if (b.syncIntervalMin) db().prepare('UPDATE calendar_accounts SET sync_interval_min = ? WHERE id = ?').run(b.syncIntervalMin, id);
     if (b.password && (a.provider === 'caldav' || a.provider === 'icloud')) {
@@ -247,10 +287,8 @@ export default async function calendarRoutes(app: FastifyInstance) {
   });
 
   app.delete('/api/calendar/accounts/:id', async (req) => {
-    requireLevel(req, 'admin');
     const { id } = parse(idParam, req.params);
-    const a = getAccount(id);
-    if (!a) throw new HttpError(404, 'Account not found');
+    const a = requireAccountAccess(req, id);
     if (a.provider === 'local') throw new HttpError(400, 'The built-in HomeHub account cannot be removed');
     db().prepare('DELETE FROM calendar_accounts WHERE id = ?').run(id); // cascades to calendars and cached events; nothing is deleted at the provider
     publish('calendars', 'events');
@@ -289,45 +327,56 @@ export default async function calendarRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  const OAuthStart = z.object({ name: z.string().trim().max(80).default(''), accountId: z.number().int().nullable().optional(),
+    personal: z.boolean().default(false), privacy: PrivacyEnum.default('household') });
+
+  /** Validates a sign-in start: reconnecting needs access to that account; a new account gets its owner. */
+  function oauthStart(req: FastifyRequest, b: z.infer<typeof OAuthStart>): { auth: AuthCtx } & NewAccountOpts {
+    const auth = requireLevel(req, 'manage');
+    if (b.accountId) { const a = requireAccountAccess(req, b.accountId); return { auth, owner: a.owner_member_id, privacy: a.default_privacy }; }
+    return { auth, owner: newAccountOwner(auth, b.personal), privacy: b.privacy };
+  }
+
   app.post('/api/calendar/google/start', async (req) => {
-    requireLevel(req, 'admin');
-    const b = parse(z.object({ name: z.string().trim().max(80).default(''), accountId: z.number().int().nullable().optional() }), req.body);
+    const b = parse(OAuthStart, req.body);
+    const { auth, owner, privacy } = oauthStart(req, b);
     const cfg = oauthConfig().google;
-    if (!cfg) throw new HttpError(400, 'Add your Google OAuth client first (see CALENDAR_SETUP.md)');
+    if (!cfg) throw new HttpError(400, auth.role === 'admin' ? 'Add your Google OAuth client first (see CALENDAR_SETUP.md)' : 'Ask your HomeHub administrator to set up Google sign-in first');
     const state = crypto.randomBytes(16).toString('base64url');
     const verifier = crypto.randomBytes(48).toString('base64url');
-    googlePending.set(state, { verifier, name: b.name, accountId: b.accountId ?? null, created: now() });
+    googlePending.set(state, { verifier, name: b.name, accountId: b.accountId ?? null, created: now(), sessionId: auth.sessionId, personal: b.personal || auth.role !== 'admin', owner, privacy });
     return { authUrl: googleAuthUrl(cfg.clientId, cfg.redirectUri, state, verifier), state, redirectUri: cfg.redirectUri };
   });
 
   /** Loopback flow: the user pastes the address their browser ended up on after approving access. */
   app.post('/api/calendar/google/finish', async (req) => {
-    requireLevel(req, 'admin');
+    const auth = requireLevel(req, 'manage');
     const b = parse(z.object({ url: z.string().max(4000) }), req.body);
     let code: string | null = null; let state: string | null = null;
     try { const u = new URL(b.url.trim()); code = u.searchParams.get('code'); state = u.searchParams.get('state'); } catch { /* not a URL */ }
     if (!code || !state) throw new HttpError(400, 'Paste the full address from the browser bar (it contains code= and state=)');
-    return { id: await finishGoogle(code, state) };
+    return { id: (await finishGoogle(code, state, auth)).id };
   });
 
   /** Direct redirect flow when HomeHub is served over HTTPS with a public host name (e.g. Tailscale Serve). */
   app.get('/api/oauth/google/callback', async (req, reply) => {
     const q = parse(z.object({ code: z.string().optional(), state: z.string().optional(), error: z.string().optional() }), req.query);
-    requireLevel(req, 'admin');
-    if (q.error || !q.code || !q.state) return reply.redirect(`/admin/calendars?error=${encodeURIComponent(q.error ?? 'cancelled')}`);
-    try { await finishGoogle(q.code, q.state); } catch (e) { return reply.redirect(`/admin/calendars?error=${encodeURIComponent((e as Error).message)}`); }
-    return reply.redirect('/admin/calendars?connected=google');
+    const auth = requireLevel(req, 'manage');
+    const back = q.state && googlePending.get(q.state)?.personal ? '/settings' : '/admin/calendars';
+    if (q.error || !q.code || !q.state) return reply.redirect(`${back}?error=${encodeURIComponent(q.error ?? 'cancelled')}`);
+    try { await finishGoogle(q.code, q.state, auth); } catch (e) { return reply.redirect(`${back}?error=${encodeURIComponent((e as Error).message)}`); }
+    return reply.redirect(`${back}?connected=google`);
   });
 
   app.post('/api/calendar/microsoft/start', async (req) => {
-    requireLevel(req, 'admin');
-    const b = parse(z.object({ name: z.string().trim().max(80).default(''), accountId: z.number().int().nullable().optional() }), req.body);
+    const b = parse(OAuthStart, req.body);
+    const { auth, owner, privacy } = oauthStart(req, b);
     const cfg = oauthConfig().microsoft;
-    if (!cfg) throw new HttpError(400, 'Add your Microsoft application (client) ID first (see CALENDAR_SETUP.md)');
+    if (!cfg) throw new HttpError(400, auth.role === 'admin' ? 'Add your Microsoft application (client) ID first (see CALENDAR_SETUP.md)' : 'Ask your HomeHub administrator to set up Microsoft sign-in first');
     const dc = await msStartDeviceFlow(cfg.clientId, cfg.tenant).catch((e) => { throw new HttpError(400, (e as Error).message); });
     const flowId = crypto.randomBytes(12).toString('base64url');
     const expires = now() + dc.expires_in * 1000;
-    msFlows.set(flowId, { status: 'pending', userCode: dc.user_code, uri: dc.verification_uri, expires });
+    msFlows.set(flowId, { status: 'pending', userCode: dc.user_code, uri: dc.verification_uri, expires, sessionId: auth.sessionId });
     // Poll in the background until the user finishes signing in.
     void (async () => {
       let interval = Math.max(dc.interval, 5) * 1000;
@@ -337,7 +386,7 @@ export default async function calendarRoutes(app: FastifyInstance) {
           const r = await msPollDeviceFlow(cfg.clientId, cfg.tenant, dc.device_code);
           if (r === 'pending') continue;
           if (r === 'slow_down') { interval += 5000; continue; }
-          const id = saveAccount('microsoft', b.name || r.email || 'Microsoft', r, b.accountId ?? null);
+          const id = saveAccount('microsoft', b.name || r.email || 'Microsoft', r, b.accountId ?? null, { owner, privacy });
           await refreshCalendarList(getAccount(id)!, !b.accountId);
           void syncAccount(id, { force: true });
           msFlows.set(flowId, { ...msFlows.get(flowId)!, status: 'done', accountId: id });
@@ -354,11 +403,11 @@ export default async function calendarRoutes(app: FastifyInstance) {
   });
 
   app.get('/api/calendar/microsoft/status/:flowId', async (req) => {
-    requireLevel(req, 'admin');
+    const auth = requireLevel(req, 'manage');
     const { flowId } = parse(z.object({ flowId: z.string().max(40) }), req.params);
     const f = msFlows.get(flowId);
-    if (!f) throw new HttpError(404, 'Unknown sign-in');
-    return f;
+    if (!f || f.sessionId !== auth.sessionId) throw new HttpError(404, 'Unknown sign-in');
+    return { status: f.status, error: f.error, accountId: f.accountId };
   });
 
   // ---------------- Import / export ----------------

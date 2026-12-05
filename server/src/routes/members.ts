@@ -72,7 +72,9 @@ export default async function memberRoutes(app: FastifyInstance) {
     }
     db().prepare('UPDATE members SET archived = 1, password_hash = NULL, pin_hash = NULL WHERE id = ?').run(id);
     db().prepare('DELETE FROM sessions WHERE member_id = ?').run(id);
-    publish('members', 'events', 'chores', 'tasks');
+    // Their own calendar connections go too (HomeHub's copy and stored sign-in only; nothing is deleted at the provider).
+    db().prepare('DELETE FROM calendar_accounts WHERE owner_member_id = ?').run(id);
+    publish('members', 'events', 'chores', 'tasks', 'calendars');
     return { ok: true };
   });
 

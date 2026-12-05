@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — 2026-12-05
+
+- **My calendars**: every adult can connect their own Google, Outlook, iCloud, CalDAV or ICS calendar from Settings on their own phone or computer, and choose who sees the details (everyone, "Busy" only, or only them). Only the owner and admins can manage a personal connection. Removing a person disconnects their own calendars.
+- **Dashboard editor**: drag widgets to move them and drag the corner to resize, by touch or mouse. Widgets pack into gaps automatically.
+- The Quick add button hides while the dashboard is being edited.
+
 ## 1.0.0 — 2026-12-05
 
 First release.

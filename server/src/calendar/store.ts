@@ -7,6 +7,8 @@ export type Provider = 'local' | 'ics' | 'caldav' | 'icloud' | 'google' | 'micro
 export interface AccountRow {
   id: number; provider: Provider; name: string; secret: string | null; status: string; last_sync_at: number | null;
   last_error: string | null; next_sync_at: number | null; fail_count: number; sync_interval_min: number; created_at: number;
+  /** Set for a person's own account: its calendars belong to them and only they (or an admin) can manage it. */
+  owner_member_id: number | null; default_privacy: 'household' | 'busy' | 'private';
 }
 export interface CalendarRow {
   id: number; account_id: number; remote_id: string; name: string; color: string; member_id: number | null; enabled: number;

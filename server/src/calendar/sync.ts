@@ -26,11 +26,13 @@ const palette = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899
 export async function refreshCalendarList(a: AccountRow, enableNew = true) {
   const remote = await listRemoteCalendars(a);
   const existing = db().prepare('SELECT * FROM calendars WHERE account_id = ?').all(a.id) as CalendarRow[];
-  const ins = db().prepare('INSERT INTO calendars (account_id, remote_id, name, color, enabled, read_only) VALUES (?, ?, ?, ?, ?, ?)');
+  // Calendars found in a person's own account belong to them and start with the privacy they chose when connecting.
+  const ins = db().prepare('INSERT INTO calendars (account_id, remote_id, name, color, enabled, read_only, member_id, privacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   db().transaction(() => {
     remote.forEach((r, i) => {
       const cur = existing.find((e) => e.remote_id === r.remoteId);
-      if (!cur) ins.run(a.id, r.remoteId, r.name, r.color && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : palette[i % palette.length], enableNew ? 1 : 0, r.readOnly ? 1 : 0);
+      if (!cur) ins.run(a.id, r.remoteId, r.name, r.color && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : palette[i % palette.length], enableNew ? 1 : 0, r.readOnly ? 1 : 0,
+        a.owner_member_id ?? null, a.default_privacy ?? 'household');
       else if (r.readOnly && !cur.read_only) db().prepare('UPDATE calendars SET read_only = 1 WHERE id = ?').run(cur.id);
     });
     for (const e of existing) if (!remote.some((r) => r.remoteId === e.remote_id)) db().prepare('DELETE FROM calendars WHERE id = ?').run(e.id);

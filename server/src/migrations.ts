@@ -342,4 +342,13 @@ CREATE TABLE activity (
 CREATE INDEX activity_ts ON activity (ts);
 `,
   },
+  {
+    version: 2,
+    name: 'personal calendar accounts',
+    sql: `
+ALTER TABLE calendar_accounts ADD COLUMN owner_member_id INTEGER REFERENCES members(id) ON DELETE CASCADE;
+ALTER TABLE calendar_accounts ADD COLUMN default_privacy TEXT NOT NULL DEFAULT 'household';
+CREATE INDEX calendar_accounts_owner ON calendar_accounts (owner_member_id);
+`,
+  },
 ];

@@ -1,6 +1,13 @@
 # Connecting calendars
 
-Connect calendars in **Admin → Calendars → Add calendar**. You can connect as many accounts as you like, for example one per family member.
+There are two places to connect calendars:
+
+- **Settings → My calendars** (any adult or admin): connect **your own** calendar. Sign in to HomeHub on your own phone or computer first; this option isn't offered on shared wall displays, so calendar passwords and sign-ins are never typed on the family screen. When you connect, choose who sees the event details: **Everyone**, **Others see "Busy"**, or **Only me**. The calendars belong to you (they show in your color), and only you and HomeHub administrators can change or disconnect them.
+- **Admin → Calendars → Add calendar** (admins): connect household calendars such as a shared family calendar, school or sports. Admins also see everyone's own connections here and can fix or remove them.
+
+You can connect as many accounts as you like.
+
+Google and Outlook sign-in need a one-time setup by an admin first (see below). Until then, adults see "Your HomeHub administrator needs to set this up first" for those two. iCloud, CalDAV and ICS links work straight away.
 
 | Provider | How HomeHub signs in | Two-way? | One-time setup |
 |---|---|---|---|

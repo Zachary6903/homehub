@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, LogOut, RotateCcw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -7,10 +7,12 @@ import { can, useLayouts, useMe, usePhotos, useSettings } from '../lib/hooks';
 import { ACCENTS, BACKGROUNDS } from '../lib/theme';
 import type { DeviceProfile, Theme } from '../lib/types';
 import { NAV, saveLocalProfile, useProfile } from '../App';
-import { Field, Seg, Swatches, ToggleRow, confirm } from '../components/ui';
+import { Field, Seg, Spinner, Swatches, ToggleRow, confirm } from '../components/ui';
 import { requestUnlock } from '../components/Unlock';
 import { toast } from '../components/Toast';
 import { audioReady, playChime } from '../lib/sound';
+
+const CalendarAccounts = lazy(() => import('../admin/Calendars').then((m) => ({ default: m.CalendarAccounts })));
 
 const STYLES = [{ value: 'default', label: 'Classic' }, { value: 'minimal', label: 'Minimal' }, { value: 'colorful', label: 'Colorful' }, { value: 'seasonal', label: 'Seasonal' }];
 const IDLE = [{ v: 0, l: 'Never' }, { v: 120, l: '2 min' }, { v: 300, l: '5 min' }, { v: 600, l: '10 min' }, { v: 1800, l: '30 min' }];
@@ -102,6 +104,19 @@ export default function SettingsPage() {
           <p className="small muted">Timer alarms and chore chimes play only while HomeHub is open on screen. Safari blocks sound until the screen has been tapped once after loading.</p>
           <div className="row"><button className="btn" onClick={() => playChime()}>Play test sound</button><span className="small muted">{audioReady() ? 'Sound is enabled on this device' : 'Tap the button to enable sound'}</span></div>
         </section>
+
+        {!isDisplay && me?.auth?.member && me.auth.member.role !== 'child' && (
+          <section className="card col gap-12" id="my-calendars">
+            <h3>My calendars</h3>
+            <Suspense fallback={<Spinner />}><CalendarAccounts personal /></Suspense>
+          </section>
+        )}
+        {isDisplay && (
+          <section className="card col gap-6">
+            <h3>My calendars</h3>
+            <p className="small muted">To connect your own Google, Outlook or iCloud calendar, sign in to HomeHub on your phone or computer and open <b>Settings › My calendars</b>. Calendar passwords and sign-ins are never entered on the shared wall display.</p>
+          </section>
+        )}
 
         <Account isDisplay={isDisplay} onSignedOut={() => nav('/')} />
 

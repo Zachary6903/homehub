@@ -245,11 +245,19 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--m
 .offline-pill { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 450; background: #1d2027; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: center; box-shadow: var(--shadow-lg); }
 
 /* ---------- Dashboard grid ---------- */
-.dash { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
+.dash { flex: 1; min-height: 0; display: grid; grid-auto-flow: row dense; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); }
 .dash > .card { overflow: hidden; display: flex; flex-direction: column; }
 .widget-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dash.editing > .card { outline: 2px dashed rgba(var(--accent-rgb), 0.5); outline-offset: -2px; }
 .w-edit { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 3; }
+/* Editing: the whole card is a drag handle (covers the widget so taps don't trigger it); the corner resizes. */
+.w-drag { position: absolute; inset: 0; z-index: 2; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; display: flex; align-items: flex-start; padding: 12px; color: var(--accent); }
+.w-drag:active { cursor: grabbing; }
+.w-resize { position: absolute; right: 0; bottom: 0; width: 48px; height: 48px; z-index: 4; cursor: nwse-resize; touch-action: none; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; color: var(--accent); background: radial-gradient(circle at 100% 100%, rgba(var(--accent-rgb), 0.18) 0 60%, transparent 61%); border-bottom-right-radius: var(--radius); }
+.dash.editing > .card.dragging { opacity: 0.35; }
+.dash.editing > .card.drop-target { outline: 3px solid var(--accent); outline-offset: -3px; background: rgba(var(--accent-rgb), 0.08); }
+.w-ghost { position: fixed; z-index: 600; pointer-events: none; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg); outline: 2px solid var(--accent); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600; opacity: 0.92; }
+@media (max-width: 760px) { .w-resize { display: none; } }
 @media (orientation: portrait) and (min-width: 761px) {
   .dash { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: calc((100vh - 120px) / 8); overflow-y: auto; }
 }
@@ -430,6 +438,7 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--m
 .emoji-grid button { width: 42px; height: 42px; border-radius: 12px; font-size: 22px; background: var(--surface-2); text-align: center; }
 .emoji-grid button.on { box-shadow: inset 0 0 0 2px var(--accent); }
 
+body.dash-editing .fab { display: none; }
 .fab { position: fixed; right: 22px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 62px; height: 62px; border-radius: 22px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.4); z-index: 30; }
 @media (max-width: 760px) { .fab { bottom: calc(86px + env(safe-area-inset-bottom)); } }
 
