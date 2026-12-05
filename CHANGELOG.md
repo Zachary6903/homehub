@@ -1,0 +1,21 @@
+# Changelog
+
+## 1.0.0 — 2026-12-05
+
+First release.
+
+- **Dashboard** with widgets, layout presets and an editor, plus per-device layouts.
+- **Calendar**: day, week, month and agenda views; local calendars with repeating events; sync with Google, Microsoft, iCloud, CalDAV and ICS feeds; two-way editing where the provider allows it; privacy levels (show, busy only, private) and per-display hiding; ICS export and import.
+- **Family profiles** with roles (admin, adult, child), passwords and PINs.
+- **Tasks, chores** with points and rewards, **notes** and announcements, **grocery and shopping lists** grouped by aisle, with suggestions.
+- **Meals and recipes**: weekly plan, recipe import from URLs, ingredients to the shopping list.
+- **Timers**, stopwatch and world clocks. Timers keep running across reloads and screens; the alarm shows full screen.
+- **Weather** from Open-Meteo, plus US alerts from the National Weather Service.
+- **Photos**: albums, favourites, slideshow, screensaver, optional read-only library import.
+- **Family hub**: per-person "today", reminders, countdowns, contacts.
+- **Smart home** (optional): Home Assistant tiles with an allow-list of safe actions.
+- **Wall display mode**: pairing codes, adult-PIN unlock, view-only displays, screensaver, night dimming, on-screen event reminders.
+- **Admin**: setup wizard, members, displays and sessions, calendars, system status, logs, backups with restore, JSON export.
+- **Deployment**: Docker image, TrueNAS custom-app YAML, folder and build scripts.
+- **Security**: encrypted integration secrets, scrypt hashes, CSRF protection, strict CSP, rate limits, SSRF guard, hardened container.
+- **Docs**: installation, TrueNAS, iPad, calendars, admin, user, backup, troubleshooting, architecture, security.
