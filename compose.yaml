@@ -1,0 +1,57 @@
+# HomeHub — Docker Compose for TrueNAS SCALE (Apps › Discover Apps › ⋮ › Install via YAML) or any Docker host.
+#
+# Before the first start, create the folders below and give them to the TrueNAS "apps" user (UID/GID 568):
+#   deploy/truenas/prepare-folders.sh   (see docs/TRUENAS_DEPLOYMENT.md)
+# The image is built locally on the NAS (no registry needed):
+#   deploy/truenas/build-image.sh
+#
+# Security notes: runs as an unprivileged user, read-only root filesystem, all Linux capabilities dropped,
+# no Docker socket, no host networking. Only port 8088 on your LAN is exposed — no router port forwarding.
+
+name: homehub
+
+services:
+  homehub:
+    image: homehub:local
+    pull_policy: never        # built on the NAS by deploy/truenas/build-image.sh
+    container_name: homehub
+    restart: unless-stopped
+    user: "568:568"           # TrueNAS "apps" user; must own the folders below
+    ports:
+      - "8088:3000"           # http://<truenas-ip>:8088
+    environment:
+      TZ: America/New_York    # change to your household time zone
+      # HOMEHUB_SECURE_COOKIES: "true"   # only when served over HTTPS (e.g. Tailscale Serve)
+      # HOMEHUB_TRUST_PROXY: "true"      # only behind a reverse proxy you control
+      # HOMEHUB_LIBRARY_DIR: /library    # only if you mount a photo library below
+    volumes:
+      - /mnt/Server/homehub/config:/config
+      - /mnt/Server/homehub/data:/data
+      - /mnt/Server/homehub/photos:/photos
+      - /mnt/Server/homehub/backups:/backups
+      - /mnt/Server/homehub/logs:/logs
+      - /mnt/Server/homehub/imports:/imports
+      # Optional existing photo library — ALWAYS read-only. HomeHub stores small resized copies of only the photos you import.
+      # - /mnt/Server/Photos:/library:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

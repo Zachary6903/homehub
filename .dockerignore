@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.data
+.git
+.github
+.claude
+test-results
+playwright-report
+coverage
+deploy/out
+docs
+*.md
+.env
+.env.*
+**/*.log
+**/*.tgz
