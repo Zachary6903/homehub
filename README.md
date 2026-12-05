@@ -67,10 +67,11 @@ Tested:
 - Server: 30 automated unit and API tests (recurrence and DST, ICS parsing, auth, permissions, privacy, chores, timers, backups and export).
 - Web: 7 Playwright end-to-end tests in Microsoft Edge at the iPad's 1024×768 landscape size: setup, lists, events, timers and alarm, display pairing and unlock, export.
 - Manual click-through in a browser at 1024×768 and 768×1024.
+- Docker image built and running as a TrueNAS custom app (TrueNAS 25.04, Docker 27.5), health check passing.
+- On the wall iPad (checked by the owner): display pairing, dashboard fits the screen, touch input, timer alarm with sound.
 
 Not yet verified:
-- **A real iPad.** Safari on iPadOS 17 has not been tested on the device. The build targets Safari 15+ and avoids features older iPads lack, but treat the iPad as untested until you try it ([IPAD_SETUP.md](docs/IPAD_SETUP.md) has a checklist).
-- **The Docker image.** The Dockerfile has not been built yet (Docker wasn't available on the development PC). The production dependency install and runtime it uses were tested outside Docker.
+- **The rest of the iPad checklist** in [IPAD_SETUP.md](docs/IPAD_SETUP.md): for example the screensaver, night dimming, the photo frame and a long-running stability test.
 - **Live accounts.** Google, Microsoft, iCloud, CalDAV and Home Assistant have not been tested against real accounts. They are written against the providers' documented APIs; ICS parsing is unit-tested.
 
 ## License

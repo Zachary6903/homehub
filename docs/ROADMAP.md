@@ -4,8 +4,7 @@
 
 These parts are written and covered by automated tests where possible. They have **not** been checked in the real environment yet:
 
-- **Real iPad hardware.** Layout and behaviour were tested in Chromium-based browsers (Edge, desktop and Playwright) at 1024×768 and 768×1024. Safari on a real iPad 6th gen may still show differences. Use the checklist in [IPAD_SETUP.md](IPAD_SETUP.md).
-- **Docker image build on TrueNAS.** Docker wasn't available on the development machine. The production install (`npm ci --omit=dev`) and running from it were tested outside Docker, but `docker build` itself hasn't run yet.
+- **The rest of the iPad checklist.** On the wall iPad, pairing, the dashboard fit, touch input and the timer alarm sound have been checked. The remaining items in [IPAD_SETUP.md](IPAD_SETUP.md) haven't been checked yet: screensaver, night dimming, photo frame and long-running stability.
 - **Live calendar accounts.** The Google, Microsoft, iCloud and CalDAV connectors are written against each provider's documented API but haven't been run against a real account, and there are no automated tests for them yet. Automated tests cover ICS parsing and recurrence, local calendars and privacy masking.
 - **Home Assistant.** The integration hasn't been run against a real Home Assistant server and has no automated tests yet.
 
