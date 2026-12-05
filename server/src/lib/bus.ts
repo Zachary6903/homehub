@@ -30,7 +30,7 @@ export function sendTo(deviceId: number, event: string, data: unknown) {
 
 export function heartbeat() {
   for (const c of clients) {
-    try { c.res.write(`: ping ${Date.now()}\n\n`); } catch { clients.delete(c); }
+    try { c.res.write(`event: ping\ndata: ${Date.now()}\n\n`); } catch { clients.delete(c); }
   }
 }
 

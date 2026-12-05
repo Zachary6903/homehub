@@ -4,6 +4,7 @@ import { getSetting, setSetting } from '../db.js';
 import { HttpError, requireLevel } from '../auth.js';
 import { publish } from '../lib/bus.js';
 import { parse } from '../lib/validate.js';
+import { isSetUp } from './setup.js';
 
 /** Open-Meteo (free, no key) for forecasts; api.weather.gov for US severe-weather alerts. Cached server-side. */
 const TTL = 15 * 60_000;
@@ -68,8 +69,8 @@ export default async function weatherRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get('/api/weather/geocode', async (req) => {
-    requireLevel(req, 'admin');
+  app.get('/api/weather/geocode', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    if (isSetUp()) requireLevel(req, 'admin'); // also used by the first-run wizard
     const q = parse(z.object({ q: z.string().trim().min(2).max(100) }), req.query);
     const isZip = /^\d{5}$/.test(q.q);
     const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: q.q, count: '8', language: 'en', format: 'json', ...(isZip ? { countryCode: 'US' } : {}) })}`,
