@@ -7,6 +7,9 @@ import { syncIcs, type IcsSecret } from './providers/ics.js';
 import { listCalDav, syncCalDav, type CalDavSecret } from './providers/caldav.js';
 import { listGoogle, syncGoogle, type GoogleSecret } from './providers/google.js';
 import { listMs, syncMs, type MsSecret } from './providers/microsoft.js';
+import { isNoInternet } from '../lib/offline.js';
+
+const OFFLINE_RETRY_MS = 2 * 60_000;
 
 const running = new Set<number>();
 
@@ -74,6 +77,13 @@ export async function syncAccount(accountId: number, opts: { force?: boolean; lo
       .run(now(), now() + a.sync_interval_min * 60_000, accountId);
     return { ok: true };
   } catch (e) {
+    if (isNoInternet(e)) {
+      // No internet: keep the saved events, don't count it as a failure, and check again soon so it catches up
+      // within a couple of minutes of the connection coming back.
+      db().prepare("UPDATE calendar_accounts SET status = 'offline', last_error = 'No internet connection', next_sync_at = ? WHERE id = ?")
+        .run(now() + OFFLINE_RETRY_MS, accountId);
+      return { ok: false, error: 'No internet connection' };
+    }
     const err = e instanceof ProviderError ? e : new ProviderError((e as Error).message ?? 'Unknown error');
     const fails = a.fail_count + 1;
     const backoff = err.retryAfterMs ?? Math.min(60, 2 ** Math.min(fails, 6)) * 60_000;

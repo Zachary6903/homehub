@@ -1,0 +1,39 @@
+# Windows installer for HomeHub. Packages desktop/stage (see scripts/stage.mjs).
+electronVersion: 45.7.0
+appId: local.homehub.desktop
+productName: HomeHub
+copyright: HomeHub
+directories:
+  app: stage
+  output: release
+  buildResources: build
+# Dependencies are already installed in stage/node_modules at the locked versions; their native modules are prebuilt N-API binaries.
+npmRebuild: false
+nodeGypRebuild: false
+asar: true
+asarUnpack:
+  - "**/*.node"
+  - "node_modules/@img/**"
+files:
+  - "**/*"
+  - "!**/*.map"
+  - "!**/*.d.ts"
+  - "!**/{README,CHANGELOG,HISTORY}.md"
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  # Not code-signed: Windows SmartScreen shows "Windows protected your PC" on first run (More info › Run anyway).
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: HomeHub
+  # Uninstalling keeps the family's data (calendars, photos, backups) in %APPDATA%\HomeHub unless they delete it.
+  deleteAppDataOnUninstall: false
+  artifactName: HomeHub-Setup-${version}.${ext}
+publish: null

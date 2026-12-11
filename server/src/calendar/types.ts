@@ -1,3 +1,4 @@
+import { isNoInternet } from '../lib/offline.js';
 export interface NormEvent {
   uid: string;            // provider's stable event id (UID / Google id / Graph id)
   instanceKey: string;    // '' for single events, recurrence-id for occurrences
@@ -70,8 +71,11 @@ export async function providerFetch(url: string, init: RequestInit = {}, attempt
     } catch (e) {
       lastErr = e;
       if (e instanceof ProviderError) throw e;
+      if (isNoInternet(e)) break; // no point retrying while offline; the sync loop tries again in a couple of minutes
       if (i < attempts - 1) await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
     }
   }
-  throw new ProviderError(`Network error: ${(lastErr as Error)?.message ?? 'unknown'}`, 'network');
+  const err = new ProviderError(`Network error: ${(lastErr as Error)?.message ?? 'unknown'}`, 'network');
+  err.cause = lastErr; // keeps the network error code (see isNoInternet)
+  throw err;
 }

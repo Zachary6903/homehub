@@ -15,6 +15,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     logger: opts.logger === false ? false : { level: process.env.LOG_LEVEL ?? 'info', stream: logStream },
     trustProxy: config.trustProxy,
     bodyLimit: 2 * 1024 * 1024,
+    // Live-update streams never finish on their own; close them so shutdown and restarts don't hang.
+    forceCloseConnections: true,
   });
 
   await app.register(cookie);

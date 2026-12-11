@@ -10,8 +10,10 @@ const ZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America
 
 export function SetupPage() {
   const qc = useQueryClient();
-  const [step, setStep] = useState(0);
-  const [code, setCode] = useState('');
+  // The Windows desktop app passes the one-time code itself (?setup=…), so its user never has to look in a log.
+  const given = new URLSearchParams(window.location.search).get('setup') ?? '';
+  const [step, setStep] = useState(given ? 1 : 0);
+  const [code, setCode] = useState(given);
   const [householdName, setHousehold] = useState('');
   const [adminName, setAdminName] = useState('');
   const [adminColor, setAdminColor] = useState(MEMBER_COLORS[0]);
@@ -50,6 +52,7 @@ export function SetupPage() {
     setBusy(true); setError('');
     try {
       await api.post('/api/setup', { code: code.trim(), householdName, adminName, adminColor, password, timezone, units, location });
+      if (given) window.history.replaceState(null, '', '/');
       await qc.invalidateQueries();
     } catch (e) { setError((e as ApiError).message); setBusy(false); if ((e as ApiError).status === 403) setStep(0); }
   };

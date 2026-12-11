@@ -4,6 +4,8 @@ A self-hosted family calendar and household command center. It runs on your own 
 
 Everything stays on your network: no cloud account, no subscription, no router port forwarding.
 
+No server? **[HomeHub for Windows](docs/WINDOWS_APP.md)** runs the whole thing on a PC, works offline, and can share itself with phones and tablets on the same Wi-Fi.
+
 ## Features
 
 | Area | What you get |
@@ -53,6 +55,7 @@ See **[docs/TRUENAS_DEPLOYMENT.md](docs/TRUENAS_DEPLOYMENT.md)**. In short: copy
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md) and [TrueNAS deployment](docs/TRUENAS_DEPLOYMENT.md)
+- [HomeHub for Windows](docs/WINDOWS_APP.md) (no server needed, works offline)
 - [iPad wall display setup](docs/IPAD_SETUP.md)
 - [Connecting calendars](docs/CALENDAR_SETUP.md)
 - [Admin guide](docs/ADMIN_GUIDE.md) and [User guide](docs/USER_GUIDE.md)
@@ -64,11 +67,12 @@ See **[docs/TRUENAS_DEPLOYMENT.md](docs/TRUENAS_DEPLOYMENT.md)**. In short: copy
 ## What has and hasn't been verified
 
 Tested:
-- Server: 30 automated unit and API tests (recurrence and DST, ICS parsing, auth, permissions, privacy, chores, timers, backups and export).
-- Web: 7 Playwright end-to-end tests in Microsoft Edge at the iPad's 1024×768 landscape size: setup, lists, events, timers and alarm, display pairing and unlock, export.
+- Server: 40 automated unit and API tests (recurrence and DST, ICS parsing, auth, permissions, privacy, personal calendars, offline sync handling, chores, timers, backups and export).
+- Web: 8 Playwright end-to-end tests in Microsoft Edge at the iPad's 1024×768 landscape size: setup, lists, events, timers and alarm, display pairing and unlock, export.
 - Manual click-through in a browser at 1024×768 and 768×1024.
 - Docker image built and running as a TrueNAS custom app (TrueNAS 25.04, Docker 27.5), health check passing.
 - On the wall iPad (checked by the owner): display pairing, dashboard fits the screen, touch input, timer alarm with sound.
+- Windows app: installer built and installed on Windows 11; setup completed with the app's internet blocked; closing the window keeps it running; a finished timer brings the window back. See [WINDOWS_APP.md](docs/WINDOWS_APP.md) for what wasn't tested.
 
 Not yet verified:
 - **The rest of the iPad checklist** in [IPAD_SETUP.md](docs/IPAD_SETUP.md): for example the screensaver, night dimming, the photo frame and a long-running stability test.

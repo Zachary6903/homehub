@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — 2026-12-10
+
+- **HomeHub for Windows**: an installable Windows app that runs HomeHub entirely on the PC with no server. It works offline, keeps running in the tray, starts with Windows if you want, and can let phones, tablets and a wall iPad on the same Wi-Fi connect. Setup fills in the setup code itself. Timers and reminders bring the window forward and show a Windows notification. See docs/WINDOWS_APP.md.
+- **Offline handling**: when there's no internet, calendar accounts show "Offline · will sync when connected" instead of an error, keep their saved events, don't build up failure back-off, and retry every two minutes. Weather answers from the saved forecast straight away and refreshes in the background.
+- The setup page accepts a pre-filled code (used by the Windows app).
+
 ## 1.1.0 — 2026-12-05
 
 - **My calendars**: every adult can connect their own Google, Outlook, iCloud, CalDAV or ICS calendar from Settings on their own phone or computer, and choose who sees the details (everyone, "Busy" only, or only them). Only the owner and admins can manage a personal connection. Removing a person disconnects their own calendars.

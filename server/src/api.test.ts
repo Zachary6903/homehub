@@ -230,6 +230,21 @@ describe('personal calendar accounts', () => {
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/administrator/);
   });
+  it('marks an account offline (not failed) when there is no internet, and retries soon', async () => {
+    const { db } = await import('./db.js');
+    const { encrypt } = await import('./lib/crypto.js');
+    const { syncAccount } = await import('./calendar/sync.js');
+    const id = Number(db().prepare("INSERT INTO calendar_accounts (provider, name, secret, created_at, last_sync_at) VALUES ('ics', 'Offline test', ?, ?, ?)")
+      .run(encrypt({ url: 'https://homehub-offline-test.invalid/cal.ics' }), Date.now(), Date.now()).lastInsertRowid);
+    db().prepare("INSERT INTO calendars (account_id, remote_id, name) VALUES (?, 'r1', 'Offline test')").run(id);
+    const r = await syncAccount(id);
+    expect(r.ok).toBe(false);
+    const row = db().prepare('SELECT status, fail_count, next_sync_at FROM calendar_accounts WHERE id = ?').get(id) as { status: string; fail_count: number; next_sync_at: number };
+    expect(row.status).toBe('offline');
+    expect(row.fail_count).toBe(0);
+    expect(row.next_sync_at - Date.now()).toBeLessThanOrEqual(2 * 60_000 + 1000);
+    db().prepare('DELETE FROM calendar_accounts WHERE id = ?').run(id);
+  });
   it('removes a person’s accounts when they are removed', async () => {
     expect((await call('DELETE', `/api/members/${jordan}`)).status).toBe(200);
     const all = (await call('GET', '/api/calendar/accounts')).body.accounts as { id: number }[];

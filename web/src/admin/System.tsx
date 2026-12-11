@@ -39,7 +39,7 @@ export default function SystemAdmin() {
         {s.calendarAccounts.length > 0 && (
           <table className="data">
             <thead><tr><th>Calendar account</th><th>Status</th><th>Last sync</th></tr></thead>
-            <tbody>{s.calendarAccounts.map((a) => <tr key={a.id}><td>{a.name} <span className="faint small">({a.provider})</span></td><td style={{ color: a.status === 'ok' ? undefined : 'var(--danger)' }}>{a.status}{a.last_error ? ` — ${a.last_error}` : ''}</td><td>{a.last_sync_at ? ago(a.last_sync_at) : '—'}</td></tr>)}</tbody>
+            <tbody>{s.calendarAccounts.map((a) => <tr key={a.id}><td>{a.name} <span className="faint small">({a.provider})</span></td><td style={{ color: a.status === 'ok' ? undefined : a.status === 'offline' ? 'var(--warn)' : 'var(--danger)' }}>{a.status}{a.last_error ? ` — ${a.last_error}` : ''}</td><td>{a.last_sync_at ? ago(a.last_sync_at) : '—'}</td></tr>)}</tbody>
           </table>
         )}
       </section>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload, WifiOff } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAct, useMe, useMembers } from '../lib/hooks';
 import { ago } from '../lib/format';
@@ -65,7 +65,7 @@ export function CalendarAccounts({ personal = false }: { personal?: boolean }) {
             </>}
             {a.provider === 'local' && <NewLocalCalendar />}
           </div>
-          {a.lastError && <div className="banner error small">{a.lastError}</div>}
+          {a.lastError && a.status !== 'offline' && <div className="banner error small">{a.lastError}</div>}
           {a.calendars.length === 0 ? <span className="small faint">No calendars found in this account.</span> : a.calendars.map((c) => (
             <button key={c.id} className="list-row" style={{ width: '100%', textAlign: 'left', opacity: c.enabled ? 1 : 0.55 }} onClick={() => setCal({ c, provider: a.provider })}>
               <span style={{ width: 14, height: 14, borderRadius: 7, background: c.color, flexShrink: 0 }} />
@@ -86,6 +86,7 @@ export function CalendarAccounts({ personal = false }: { personal?: boolean }) {
 function Status({ a }: { a: Account }) {
   if (a.status === 'syncing') return <span className="chip"><RefreshCw size={13} className="spin" />Syncing</span>;
   if (a.status === 'reauth') return <span className="chip" style={{ color: 'var(--danger)' }}><AlertTriangle size={13} />Needs sign-in</span>;
+  if (a.status === 'offline') return <span className="chip" title="Saved events still show. HomeHub syncs again when the internet is back."><WifiOff size={13} />Offline · will sync when connected</span>;
   if (a.status === 'error') return <span className="chip" style={{ color: 'var(--warn)' }}><AlertTriangle size={13} />Error</span>;
   return <span className="chip" title={a.lastSyncAt ? new Date(a.lastSyncAt).toLocaleString() : undefined}><CheckCircle2 size={13} color="var(--ok)" />{a.lastSyncAt ? `Synced ${ago(a.lastSyncAt)}` : 'Waiting'}</span>;
 }

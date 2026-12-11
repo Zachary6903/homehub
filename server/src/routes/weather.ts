@@ -60,7 +60,11 @@ export default async function weatherRoutes(app: FastifyInstance) {
     const loc = getSetting<{ name: string } | null>('weather_location', null);
     if (!loc) return { configured: false };
     try {
-      const c = await refreshWeather();
+      // Answer from the saved forecast straight away and refresh in the background when it's old, so an offline
+      // device never waits on a request that can't succeed. Clients reload when the 'weather' update arrives.
+      const saved = getSetting<Cached | null>('weather_cache', null);
+      const c = saved && saved.key === cacheKey() ? saved : await refreshWeather();
+      if (c === saved && Date.now() - saved!.fetchedAt >= TTL) void refreshWeather().catch(() => undefined);
       return { configured: true, location: loc.name, units: getSetting('units', 'imperial'), fetchedAt: c!.fetchedAt,
         stale: Date.now() - c!.fetchedAt > 2 * TTL, data: c!.data, alerts: c!.alerts };
     } catch (e) {

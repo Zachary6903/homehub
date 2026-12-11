@@ -1,0 +1,19 @@
+{
+  "name": "@homehub/desktop",
+  "version": "1.2.0",
+  "private": true,
+  "description": "HomeHub as a Windows desktop app: runs entirely on this PC, works offline",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "stage": "node scripts/stage.mjs",
+    "start": "npm run build && node scripts/stage.mjs && electron stage",
+    "dist": "npm run build && node scripts/stage.mjs && electron-builder --config electron-builder.yml --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -17,7 +17,9 @@ async function client(secret: CalDavSecret) {
   } catch (e) {
     const msg = (e as Error).message ?? '';
     if (/401|unauthori[sz]ed|invalid credentials/i.test(msg)) throw new ProviderError('The server rejected the username or password', 'auth');
-    throw new ProviderError(`Could not connect to the calendar server: ${msg}`, 'network');
+    const err = new ProviderError(`Could not connect to the calendar server: ${msg}`, 'network');
+    err.cause = e; // keeps the network error code so an offline PC can be told apart from a bad server address
+    throw err;
   }
   return c;
 }

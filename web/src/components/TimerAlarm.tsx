@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { desktopAttention } from '../lib/desktop';
 import { BellRing, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAct, useTimers } from '../lib/hooks';
@@ -32,7 +33,7 @@ export function TimerAlarm() {
     (t.state === 'done' || (t.state === 'running' && t.ends_at! <= serverNow())) && !silenced.has(t.id));
 
   useEffect(() => {
-    if (ringing.length) startAlarm(); else stopAlarm();
+    if (ringing.length) { startAlarm(); desktopAttention('Timer finished', ringing[0].label); } else stopAlarm();
     return () => stopAlarm();
   }, [ringing.length]);
 

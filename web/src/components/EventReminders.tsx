@@ -3,6 +3,7 @@ import { Bell, X } from 'lucide-react';
 import { useEvents, useNow } from '../lib/hooks';
 import { fmtTime } from '../lib/format';
 import { playChime } from '../lib/sound';
+import { desktopAttention } from '../lib/desktop';
 import type { CalEvent } from '../lib/types';
 
 const SEEN_KEY = 'homehub-reminded';
@@ -32,6 +33,7 @@ export function EventReminders() {
     localStorage.setItem(SEEN_KEY, JSON.stringify(log));
     setShown((s) => [...s, ...due]);
     playChime();
+    desktopAttention('Coming up', due.map((e) => e.title).join(', '));
   }, [now, events]);
 
   if (!shown.length) return null;

@@ -21,6 +21,8 @@ web/               React 19 + Vite SPA
   src/pages/       one page per module; src/admin/ for admin screens; src/widgets/ for dashboard widgets
   public/sw.js     hand-written service worker (shell + immutable assets + photo cache)
   e2e/             Playwright journey test
+desktop/           Electron Windows app: src/main.ts embeds the server (server/src/embedded.ts), tray, LAN toggle;
+                   scripts/stage.mjs assembles what ships; `npm run desktop:dist` builds the NSIS installer
 deploy/            package-source.ps1, truenas/prepare-folders.sh, truenas/build-image.sh
 docs/              user/admin/ops docs
 ```
