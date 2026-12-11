@@ -84,4 +84,4 @@ Windows installer: see the [Releases](../../releases) page. Download `HomeHub-Se
 
 ## License
 
-No open-source license has been chosen, so all rights are reserved. You're welcome to download and use the app for your own household.
+No open-source license has been chosen, so all rights are reserved. You're welcome to download and use the app for your own household!
