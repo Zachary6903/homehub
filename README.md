@@ -78,6 +78,10 @@ Not yet verified:
 - **The rest of the iPad checklist** in [IPAD_SETUP.md](docs/IPAD_SETUP.md): for example the screensaver, night dimming, the photo frame and a long-running stability test.
 - **Live accounts.** Google, Microsoft, iCloud, CalDAV and Home Assistant have not been tested against real accounts. They are written against the providers' documented APIs; ICS parsing is unit-tested.
 
+## Download
+
+Windows installer: see the [Releases](../../releases) page. Download `HomeHub-Setup-<version>.exe`. The installer isn't code-signed, so Windows shows "Windows protected your PC" the first time: click **More info › Run anyway**. See [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md).
+
 ## License
 
-Private project for household use.
+No open-source license has been chosen, so all rights are reserved. You're welcome to download and use the app for your own household.
