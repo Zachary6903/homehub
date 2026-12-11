@@ -55,7 +55,8 @@ See **[docs/TRUENAS_DEPLOYMENT.md](docs/TRUENAS_DEPLOYMENT.md)**. In short: copy
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md) and [TrueNAS deployment](docs/TRUENAS_DEPLOYMENT.md)
-- [HomeHub for Windows](docs/WINDOWS_APP.md) (no server needed, works offline)
+- [HomeHub for Windows](docs/WINDOWS_APP.md) and [Linux](docs/LINUX_APP.md) (no server needed, works offline)
+- [Android app](docs/ANDROID_APP.md) and [iPhone/iPad](docs/IPHONE.md)
 - [iPad wall display setup](docs/IPAD_SETUP.md)
 - [Connecting calendars](docs/CALENDAR_SETUP.md)
 - [Admin guide](docs/ADMIN_GUIDE.md) and [User guide](docs/USER_GUIDE.md)
@@ -72,6 +73,7 @@ Tested:
 - Manual click-through in a browser at 1024×768 and 768×1024.
 - Docker image built and running as a TrueNAS custom app (TrueNAS 25.04, Docker 27.5), health check passing.
 - On the wall iPad (checked by the owner): display pairing, dashboard fits the screen, touch input, timer alarm with sound.
+- Linux app: built in Ubuntu under WSL; setup, sign-in and photo upload worked in the packaged app. Android app: installed on an LG Stylo 5, where it found the HomeHub server on the Wi-Fi and opened it.
 - Windows app: installer built and installed on Windows 11; setup completed with the app's internet blocked; closing the window keeps it running; a finished timer brings the window back. See [WINDOWS_APP.md](docs/WINDOWS_APP.md) for what wasn't tested.
 
 Not yet verified:
@@ -80,7 +82,17 @@ Not yet verified:
 
 ## Download
 
-Windows installer: see the [Releases](../../releases) page. Download `HomeHub-Setup-<version>.exe`. The installer isn't code-signed, so Windows shows "Windows protected your PC" the first time: click **More info › Run anyway**. See [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md).
+From the [Releases](../../releases) page:
+
+| Platform | File | Guide |
+|---|---|---|
+| Windows 10/11 (64-bit) | `HomeHub-Setup-<version>.exe` | [WINDOWS_APP.md](docs/WINDOWS_APP.md) |
+| Linux (64-bit): Ubuntu/Debian | `homehub_<version>_amd64.deb` | [LINUX_APP.md](docs/LINUX_APP.md) |
+| Linux (64-bit): other distributions | `HomeHub-<version>-x86_64.AppImage` | [LINUX_APP.md](docs/LINUX_APP.md) |
+| Android 7+ (connects to the HomeHub in your home) | `HomeHub-<version>.apk` | [ANDROID_APP.md](docs/ANDROID_APP.md) |
+| iPhone / iPad | No download: use Safari › Add to Home Screen | [IPHONE.md](docs/IPHONE.md) |
+
+The Windows installer isn't code-signed, so Windows shows "Windows protected your PC" the first time: click **More info › Run anyway**.
 
 ## License
 

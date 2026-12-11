@@ -23,6 +23,7 @@ web/               React 19 + Vite SPA
   e2e/             Playwright journey test
 desktop/           Electron Windows app: src/main.ts embeds the server (server/src/embedded.ts), tray, LAN toggle;
                    scripts/stage.mjs assembles what ships; `npm run desktop:dist` builds the NSIS installer
+android/           Android client (plain Java, no libraries): finds HomeHub on the Wi-Fi and shows it in a WebView
 deploy/            package-source.ps1, truenas/prepare-folders.sh, truenas/build-image.sh
 docs/              user/admin/ops docs
 ```

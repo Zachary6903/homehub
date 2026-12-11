@@ -18,7 +18,8 @@
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace web && npm run typecheck --workspace desktop",
     "start": "node server/dist/index.js",
     "desktop:start": "npm run build && npm run start --workspace desktop",
-    "desktop:dist": "npm run build && npm run dist --workspace desktop"
+    "desktop:dist": "npm run build && npm run dist --workspace desktop",
+    "desktop:dist:linux": "npm run build && npm run dist:linux --workspace desktop"
   },
   "engines": {
     "node": ">=22"

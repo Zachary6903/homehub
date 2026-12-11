@@ -1,5 +1,5 @@
 /**
- * HomeHub for Windows.
+ * HomeHub for Windows and Linux.
  *
  * Runs the normal HomeHub server inside this app, on this PC, with its data in the user's AppData folder. Nothing
  * needs the internet except weather, calendar syncing with online accounts and recipe import, which simply catch up
@@ -28,6 +28,9 @@ const PREFERRED_PORTS = [8088, 18088, 28088, 38088];
 const appDir = app.getAppPath();
 const settingsFile = path.join(app.getPath('userData'), 'desktop-settings.json');
 const startHidden = process.argv.includes('--hidden');
+const isLinux = process.platform === 'linux';
+/** Linux has no Windows-style login items: a desktop entry in ~/.config/autostart does the same job. */
+const autostartFile = path.join(app.getPath('home'), '.config', 'autostart', 'homehub.desktop');
 
 let settings: DesktopSettings = { lan: false, port: 0, trayHintShown: false };
 let server: RunningServer | null = null;
@@ -110,7 +113,7 @@ function createWindow() {
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
-  win.setMenuBarVisibility(false);
+  win.setMenuBarVisibility(false); // Alt shows it
   const code = embedded.pendingSetupCode();
   void win.loadURL(`${server!.url}/${code ? `?setup=${encodeURIComponent(code)}` : ''}`);
   win.once('ready-to-show', () => { if (!startHidden) win?.show(); });
@@ -135,9 +138,15 @@ function createWindow() {
     if (quitting) return;
     e.preventDefault();
     win?.hide();
-    if (!settings.trayHintShown && tray) {
-      tray.displayBalloon({ iconType: 'info', title: 'HomeHub is still running',
-        content: 'Timers, reminders and other devices keep working. Right-click the HomeHub icon here to open or quit it.' });
+    if (!settings.trayHintShown) {
+      const title = 'HomeHub is still running';
+      if (process.platform === 'win32' && tray) {
+        tray.displayBalloon({ iconType: 'info', title,
+          content: 'Timers, reminders and other devices keep working. Right-click the HomeHub icon here to open or quit it.' });
+      } else if (Notification.isSupported()) {
+        new Notification({ title, icon: iconImage(64),
+          body: 'Timers, reminders and other devices keep working. Open HomeHub again from your apps. To quit, use the HomeHub tray icon, or open HomeHub and press Alt › HomeHub › Quit.' }).show();
+      }
       settings.trayHintShown = true; saveSettings();
     }
   });
@@ -183,23 +192,52 @@ async function setLan(on: boolean) {
   if (on) showAddresses();
 }
 
-function refreshTray() {
-  if (!tray) return;
-  const startsWithWindows = app.getLoginItemSettings().openAtLogin;
-  tray.setToolTip(settings.lan ? `HomeHub — shared on your network (port ${server?.port ?? ''})` : 'HomeHub');
-  tray.setContextMenu(Menu.buildFromTemplate([
+function startsAtLogin(): boolean {
+  if (isLinux) return fs.existsSync(autostartFile);
+  return app.getLoginItemSettings().openAtLogin;
+}
+function setStartsAtLogin(on: boolean) {
+  if (isLinux) {
+    if (!on) { fs.rmSync(autostartFile, { force: true }); return; }
+    // An AppImage must be started through the .AppImage file itself, not the temporary folder it unpacks to.
+    const exe = process.env.APPIMAGE || process.execPath;
+    fs.mkdirSync(path.dirname(autostartFile), { recursive: true });
+    fs.writeFileSync(autostartFile, `[Desktop Entry]
+Type=Application
+Name=HomeHub
+Exec="${exe.replace(/"/g, '\\"')}" --hidden
+X-GNOME-Autostart-enabled=true
+`);
+    return;
+  }
+  app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+}
+
+/** The same choices as the tray menu. Also shown as the window's menu (press Alt), for Linux desktops without a tray. */
+function controlsMenu(): Electron.MenuItemConstructorOptions[] {
+  return [
     { label: 'Open HomeHub', click: showWindow },
     { label: 'Full screen', click: () => { showWindow(); win?.setFullScreen(!win.isFullScreen()); } },
     { type: 'separator' },
     { label: 'Let other devices on this network connect', type: 'checkbox', checked: settings.lan, click: (item) => void setLan(item.checked) },
     { label: 'Address for other devices…', click: showAddresses },
     { type: 'separator' },
-    { label: 'Start HomeHub when I sign in to Windows', type: 'checkbox', checked: startsWithWindows,
-      click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }); refreshTray(); } },
+    { label: isLinux ? 'Start HomeHub when I log in' : 'Start HomeHub when I sign in to Windows', type: 'checkbox', checked: startsAtLogin(),
+      click: (item) => { setStartsAtLogin(item.checked); refreshTray(); } },
     { label: 'Open data folder (backups)', click: () => void shell.openPath(embedded.dataPaths.root) },
     { type: 'separator' },
     { label: 'Quit HomeHub', click: () => { quitting = true; app.quit(); } },
+  ];
+}
+
+function refreshTray() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'HomeHub', submenu: controlsMenu() },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
   ]));
+  if (!tray) return;
+  tray.setToolTip(settings.lan ? `HomeHub — shared on your network (port ${server?.port ?? ''})` : 'HomeHub');
+  tray.setContextMenu(Menu.buildFromTemplate(controlsMenu()));
 }
 
 // ---- Bridge from the page (see preload.cjs) ----

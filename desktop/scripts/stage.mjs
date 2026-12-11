@@ -33,6 +33,7 @@ const desktopPkg = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json')
 fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify({
   name: 'homehub', productName: 'HomeHub', version: desktopPkg.version,
   description: 'HomeHub family calendar and household hub', author: 'HomeHub',
+  homepage: 'https://github.com/Zachary6903/homehub', desktopName: 'homehub.desktop',
   type: 'module', main: 'main.js', dependencies: serverPkg.dependencies,
 }, null, 2));
 
@@ -55,13 +56,45 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-// Slim down: sources and other platforms' binaries aren't needed on Windows x64.
+// Command-line shims aren't used by the app (and are symlinks on Linux).
+for (const nm of [path.join(stage, 'node_modules'), path.join(stage, 'server', 'node_modules')]) fs.rmSync(path.join(nm, '.bin'), { recursive: true, force: true });
+
+// Slim down: sources and other platforms' binaries aren't needed. Builds for the platform it runs on
+// (Windows: run on Windows; Linux: run on Linux or WSL), because npm installs that platform's native packages.
+const target = `${process.platform}-${process.arch}`;
 const bs = path.join(stage, 'node_modules', 'better-sqlite3');
 for (const d of ['deps', 'src']) fs.rmSync(path.join(bs, d), { recursive: true, force: true });
 const prebuilds = path.join(bs, 'prebuilds');
-if (fs.existsSync(prebuilds)) for (const f of fs.readdirSync(prebuilds)) if (f !== 'win32-x64.node') fs.rmSync(path.join(prebuilds, f), { force: true });
+if (fs.existsSync(prebuilds)) for (const f of fs.readdirSync(prebuilds)) if (f !== `${target}.node`) fs.rmSync(path.join(prebuilds, f), { force: true });
 const img = path.join(stage, 'node_modules', '@img');
-if (fs.existsSync(img)) for (const d of fs.readdirSync(img)) if (d.startsWith('sharp-') && !d.includes('win32-x64')) fs.rmSync(path.join(img, d), { recursive: true, force: true });
+// On Linux, sharp's native build crashes inside Electron (Electron ships its own copies of libraries libvips also
+// uses; see https://sharp.pixelplumbing.com/install#electron-and-linux). Use sharp's WebAssembly build there instead:
+// slower, but photos are only resized once, on upload.
+const sharpWasm = process.platform === 'linux';
+if (fs.existsSync(img)) {
+  for (const d of fs.readdirSync(img)) {
+    const keep = sharpWasm ? d === 'sharp-wasm32' || !d.startsWith('sharp-') : !d.startsWith('sharp-') || d.endsWith(`-${target}`);
+    if (!keep) fs.rmSync(path.join(img, d), { recursive: true, force: true });
+  }
+  if (sharpWasm && !fs.existsSync(path.join(img, 'sharp-wasm32'))) {
+    const sharpVersion = JSON.parse(fs.readFileSync(path.join(stage, 'node_modules', 'sharp', 'package.json'), 'utf8')).version;
+    execSync(`npm pack @img/sharp-wasm32@${sharpVersion} --silent`, { cwd: img, stdio: ['ignore', 'pipe', 'inherit'] });
+    const tgz = fs.readdirSync(img).find((f) => f.endsWith('.tgz'));
+    fs.mkdirSync(path.join(img, 'sharp-wasm32'));
+    execSync(`tar xzf ${tgz} --strip-components=1 -C sharp-wasm32`, { cwd: img });
+    fs.rmSync(path.join(img, tgz));
+  }
+  if (sharpWasm) {
+    // electron-builder only packs packages the app depends on, so list the WebAssembly build (and its runtime) as dependencies.
+    const pkgFile = path.join(stage, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+    for (const dep of ['@img/sharp-wasm32', '@emnapi/runtime']) {
+      const v = JSON.parse(fs.readFileSync(path.join(stage, 'node_modules', dep, 'package.json'), 'utf8')).version;
+      pkg.dependencies[dep] = v;
+    }
+    fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2));
+  }
+}
 
-const size = (p) => fs.statSync(p).isDirectory() ? fs.readdirSync(p).reduce((n, f) => n + size(path.join(p, f)), 0) : fs.statSync(p).size;
+const size = (p) => fs.lstatSync(p).isDirectory() ? fs.readdirSync(p).reduce((n, f) => n + size(path.join(p, f)), 0) : fs.lstatSync(p).size;
 console.log(`Staged ${path.relative(repo, stage)} (${(size(stage) / 1e6).toFixed(1)} MB)`);

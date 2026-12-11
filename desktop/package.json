@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "stage": "node scripts/stage.mjs",
     "start": "npm run build && node scripts/stage.mjs && electron stage",
-    "dist": "npm run build && node scripts/stage.mjs && electron-builder --config electron-builder.yml --win --x64"
+    "dist": "npm run build && node scripts/stage.mjs && electron-builder --config electron-builder.yml --win --x64",
+    "dist:linux": "npm run build && node scripts/stage.mjs && electron-builder --config electron-builder.yml --linux"
   },
   "devDependencies": {
     "electron": "45.7.0",

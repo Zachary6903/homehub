@@ -37,3 +37,22 @@ nsis:
   deleteAppDataOnUninstall: false
   artifactName: HomeHub-Setup-${version}.${ext}
 publish: null
+# Linux: build on Linux (or WSL) so npm installs the Linux native packages: npm run desktop:dist:linux
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  icon: build/icon.png
+  category: Office
+  synopsis: Family calendar and household hub that runs on this computer
+  description: HomeHub is a family calendar and household hub. It runs entirely on this computer, works offline, and can share itself with phones and tablets on the same Wi-Fi.
+  maintainer: HomeHub Dev <dev@homehub.local>
+  vendor: HomeHub
+  executableName: homehub
+  artifactName: HomeHub-${version}-linux-${arch}.${ext}
+deb:
+  artifactName: homehub_${version}_amd64.${ext}
+appImage:
+  artifactName: HomeHub-${version}-x86_64.${ext}

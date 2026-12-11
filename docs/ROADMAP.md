@@ -28,3 +28,5 @@ These parts are written and covered by automated tests where possible. They have
 5. Optional CalDAV series editing (RRULE with EXDATE/RECURRENCE-ID write-back).
 6. Read-only import from a photo library folder on a schedule, instead of only on demand.
 7. More dashboard widgets, such as transit times and a package tracker, if a no-account data source is available.
+8. A native iPhone app, or a standalone Android app that runs HomeHub on the phone with no computer. iPhone needs a Mac and an Apple Developer account; standalone Android needs the server and its database and photo libraries running on Android.
+9. Code-signing for the Windows installer, so SmartScreen does not warn (needs a paid certificate).

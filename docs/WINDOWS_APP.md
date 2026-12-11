@@ -55,9 +55,11 @@ To move HomeHub to another PC:
 
 It's the same HomeHub, with the same features, both running the same server code. Use the TrueNAS version if you want HomeHub available all the time without leaving a PC on. Use the Windows app if you don't have a server.
 
-## iPhone
+## Phones, tablets and Linux
 
-There's no iPhone app yet. An iPhone can use HomeHub in Safari, either from the Windows app with network sharing turned on, or from the TrueNAS install. Use **Share › Add to Home Screen** to get an app icon. A native iPhone app that works with no PC at all would need a Mac to build it and an Apple Developer account ($99/year).
+- **Android:** the [Android app](ANDROID_APP.md) finds this PC on the Wi-Fi by itself, once network sharing is on.
+- **iPhone and iPad:** use Safari and **Add to Home Screen**. See [IPHONE.md](IPHONE.md).
+- **Linux:** the same app is available for Linux. See [LINUX_APP.md](LINUX_APP.md).
 
 ## Building the installer (developers)
 
