@@ -1,0 +1,20 @@
+How to Enable LAN Access on Linux
+By default, HomeHub binds to 127.0.0.1:8088, restricting access to the host machine. Follow these steps to allow connections from other devices on your local network:
+1. Quit HomeHub Completely
+Ensure the application is not running in the background or system tray, or it may overwrite your changes upon closing:
+pkill -f homehub
+2. Enable LAN Mode in Settings
+Update "lan" from false to true in ~/.config/HomeHub/desktop-settings.json:
+sed -i 's/"lan": false/"lan": true/' ~/.config/HomeHub/desktop-settings.json
+(Alternatively, open ~/.config/HomeHub/desktop-settings.json in a text editor and manually change "lan": false to "lan": true.)
+3. Allow Port 8088 Through the Firewall (If Enabled)
+If you are using ufw, allow incoming TCP traffic on port 8088:
+sudo ufw allow 8088/tcp
+4. Restart and Verify
+• Launch HomeHub again.
+• Confirm it is listening on all network interfaces (0.0.0.0:8088):
+ss -tulnp | grep 8088
+• Find your Linux machine's local IP address using:
+ip -4 a
+• Access HomeHub from another device on your network at:
+http://:8088
